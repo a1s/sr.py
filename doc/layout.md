@@ -491,19 +491,21 @@ its footers.
 
 Until the first record enters the record loop, the report reads it ahead:
 `THIS` is the first record and `ITEM_NUMBER` is 1. That covers everything
-built before the loop: the report's `title`, the header and the footer
-reservation of every page and column opened then, the footer of a page
-the `title` fills, the fold of an `iter="report"` variable, and the
-deferred values those bands register. It also covers the footers of an
-eject that the first record's bands cause before any of them is placed,
-which are built against the context from before that record entered the
-loop. So a header on the first page names the record its page opens with,
-as every later page's header does.
+built or evaluated before the loop: the report's `title`, the header and
+the footer reservation of every page and column opened then, the footer
+of a page the `title` fills, and the deferred values those bands register;
+the `init` that seeds every variable at the start of the report, and again
+at any reset before the loop; and the fold of an `iter="report"` variable.
+It also covers the footers of an eject that the first record's bands cause
+before any of them is placed, which are built against the context from
+before that record entered the loop. So the first page's header can name
+a field of the first record without a guard.
 
-Only those two names read ahead. No counter has counted the record,
-no variable has folded it but one that `iter="report"` folds at the start,
-and a warning raised before the loop carries no `record`, since no record
-produced it.
+Only those two names read ahead, with the fields `THIS` carries. No counter
+has counted the record and no row of it has been folded in, so a variable
+holds only what its `init` and an `iter="report"` fold gave it, each of
+which reads the record as any expression evaluated then does. A warning
+raised before the loop carries no `record`, since no record produced it.
 
 In a report with no records `THIS` is `None` throughout, `ITEM_NUMBER`
 is 0, and reading a record field is an error. A band that names one

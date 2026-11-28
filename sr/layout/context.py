@@ -38,7 +38,7 @@ class Context:
         record: The current record, or ``None``
             until the first one has entered the record loop.
         item_number: 1-based index of that record in the data.
-        ahead: The first record, which ``THIS`` reads until a record
+        first: The first record, which ``THIS`` reads ahead until a record
             has entered the loop, or ``None`` where there are no records:
             doc/layout.md#before-the-first-record.
         data_count: How many records there are.
@@ -60,7 +60,7 @@ class Context:
     variables: dict[str, Any] = field(default_factory=dict)
     record: Record | None = None
     item_number: int = 0
-    ahead: Record | None = None
+    first: Record | None = None
     data_count: int = 0
     report_count: int = 0
     page_count: int = 0
@@ -86,8 +86,8 @@ class Context:
 
     @property
     def this(self) -> Record | None:
-        """Return what ``THIS`` reads: the current record, or the one ahead."""
-        return self.ahead if self.record is None else self.record
+        """Return what ``THIS`` reads: the current record, or the first."""
+        return self.first if self.record is None else self.record
 
     def predefined(self) -> dict[str, Any]:
         """Return the predefined variables and their current values.
@@ -97,10 +97,10 @@ class Context:
         the first record ahead until a record has entered the loop.
 
         """
-        ahead = self.record is None and self.ahead is not None
+        reading_ahead = self.record is None and self.first is not None
         found: dict[str, Any] = {
             "THIS": self.this,
-            "ITEM_NUMBER": 1 if ahead else self.item_number,
+            "ITEM_NUMBER": 1 if reading_ahead else self.item_number,
             "DATA_COUNT": self.data_count,
             "REPORT_COUNT": self.report_count,
             "PAGE_COUNT": self.page_count,

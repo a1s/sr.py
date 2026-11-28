@@ -1160,17 +1160,17 @@ summary = "what is built before the first record enters the loop reads that reco
 reason = """\
 doc/layout.md said that `THIS` is `None` before the first record, on \
 a page filled by a tall `title` or in a report with no data, so the first \
-page's header was the one header that could not name the record its page \
-opens with, and a guarded one printed nothing there.  Templates converted \
-from PythonReports, which reads the first record ahead, broke on it.  \
-doc/layout.md#before-the-first-record now reads the first record ahead: \
-until it enters the record loop, `THIS` is that record and `ITEM_NUMBER` \
-is 1, in the title, in the headers and footers built then, in an \
-`iter="report"` variable's fold, and in the footers of an eject that the \
-first record's bands cause before any of them is placed.  A subreport \
-reads its own first record ahead the same way.  `THIS` is `None` only in \
-a report with no records, and a warning raised before the loop still \
-carries no `record`.  The first three cases ask the question; the rest \
+page's header could name no record at all, and a guarded one printed \
+nothing there.  Templates converted from PythonReports, which reads the \
+first record ahead, broke on it.  doc/layout.md#before-the-first-record \
+now reads the first record ahead: until it enters the record loop, `THIS` \
+is that record and `ITEM_NUMBER` is 1, in the title, in the headers and \
+footers built then, in every `init` evaluated then, in an `iter="report"` \
+variable's fold, and in the footers of an eject that the first record's \
+bands cause before any of them is placed.  A subreport reads its own \
+first record ahead the same way.  `THIS` is `None` only in a report with \
+no records, and a warning raised before the loop still carries no \
+`record`.  The first four cases ask the question; the rest \
 print `THIS` or `ITEM_NUMBER` in a header or a title built before the \
 loop.  Five cases that entries above cover, and name first, show it as \
 well: `probe/pagination/footer-at-a-break`, \
@@ -1184,6 +1184,7 @@ since = "2026-11-28"
 affects = [
     "probe/pagination/first-record-ahead",
     "probe/pagination/first-record-carried",
+    "probe/pagination/first-record-init",
     "probe/subreport/first-record-ahead",
     "probe/deferred/scopes",
     "probe/pagination/columns",

@@ -1,0 +1,41 @@
+// probes/pagination/first-record-init.kdl -- a variable's `init` before the loop reads the first record ahead.
+//
+// doc/expressions.md#iter-and-reset evaluates `init` at each reset, and
+// the start of the report is every variable's first.  That comes before
+// the record loop, so doc/layout.md#before-the-first-record has `init`
+// read the first record ahead, as anything evaluated then does: `v` starts
+// from the first record's `a`, 1.  The title's `eject` resets `pv` before
+// the loop, and that reset reads the same record, so page 2's header shows
+// ten times it.  The rows fold in on top: the summary's `v` of 7 is 1 from
+// `init` and 6 from the rows.
+//
+// `pv` is shown from page 2 on, since what a `reset="page"` variable holds
+// on page 1 is the question `probes/pagination/first-page-init.kdl` asks.
+// `init` reads `a` through `THIS`, so that a reference
+// that leaves `THIS` as `None` there still builds and says so.
+
+report name="pagination/first-record-init" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  records {
+    member "a" type="int"
+  }
+  variable "v" expr="a" init="THIS.a if THIS != None else 0" calc="sum" reset="report"
+  variable "pv" expr="a" init="THIS.a * 10 if THIS != None else 0" calc="sum" reset="page"
+  layout width=200 height=60 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    title height=8 {
+      field expr="'title v %s' % v" left=0 top=0 height=6
+      eject type="page"
+    }
+    header height=8 {
+      field expr="'header pn %d v %s' % (PAGE_NUMBER, v)" left=0 top=0 width=90 height=6
+      field expr="'pv %s' % pv" printwhen="PAGE_NUMBER > 1" left=100 top=0 width=90 height=6
+    }
+    detail height=8 {
+      field expr="'row %d v %s pv %s' % (a, v, pv)" left=0 top=0 height=6
+    }
+    summary height=8 {
+      field expr="'summary v %s pv %s' % (v, pv)" left=0 top=0 height=6
+    }
+  }
+}

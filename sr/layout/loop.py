@@ -699,7 +699,7 @@ class Builder:
             self.host: Builder | None = None
             self.base: Frame | None = None
             self.depth = 0
-            first = 1
+            first_page = 1
         else:
             self.document = nested.document
             self.template = nested.template
@@ -712,16 +712,16 @@ class Builder:
             self.host = nested.host
             self.base = nested.base
             self.depth = nested.depth
-            first = nested.page_number
+            first_page = nested.page_number
         self.file = self.template.report.file
         self.measurer = self.template.measurer
         self.context = Context(
             parameters=dict(parameters),
-            ahead=self.records[0] if self.records else None,
+            first=self.records[0] if self.records else None,
             data_count=len(self.records),
             build_time=build.built,
             file=self.file,
-            page_number=first,
+            page_number=first_page,
         )
         self.variables = Variables(declared, self.context)
         if self.host is None:
@@ -730,7 +730,7 @@ class Builder:
                 footer=self.nesting.footer,
                 path=self.nesting.path,
             )
-            self.sheet = Sheet(page, self.paper, placed_on=first)
+            self.sheet = Sheet(page, self.paper, placed_on=first_page)
             self.sheet.owners[page] = self
         else:
             self.sheet = self.host.sheet

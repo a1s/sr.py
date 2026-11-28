@@ -884,6 +884,8 @@ or that one record's fold and nothing before it.
 `iter="detail"` skips them, `iter="item"` counts them.
 
 `init`, if given, is evaluated at each reset and folded in as the first value.
+At a reset before the record loop, the start of the report among them,
+it reads the first record [ahead](layout.md#before-the-first-record).
 
 The start of the report is every variable's first reset, whatever its
 scope: each is seeded from `init` before the first band is built, the
