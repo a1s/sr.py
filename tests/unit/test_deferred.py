@@ -591,6 +591,21 @@ def test_scopes_that_end_together_come_back_in_the_order_placed() -> None:
     assert [one.deferral for one in register.due(None)] == [group]
 
 
+def test_a_page_left_out_takes_its_deferrals_with_it() -> None:
+    """doc/layout.md#pages: a page the host resumed on and left empty."""
+    field = node()
+    register = Register()
+    report = Deferral(field, ("report", None), {}, 0, (0,))
+    page = Deferral(field, ("page", None), {}, 0, (0,))
+    register.add(report, 0, 0)
+    register.add(report.at((1,)), 1, 0)
+    register.add(page, 1, 0)
+    register.drop(1)
+    assert len(register) == 1
+    assert register.due([("page", None)]) == []
+    assert [(one.page, one.path) for one in register.due(None)] == [(0, (0,))]
+
+
 def test_two_placements_of_one_element_are_two_deferrals() -> None:
     field = node()
     first = Deferral(field, ("page", None), {"n": 1}, 0)

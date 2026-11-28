@@ -331,14 +331,15 @@ def test_a_host_band_rolls_back_around_a_childs_eject(tmp_path: Path) -> None:
 def test_a_child_with_pages_of_its_own_splices_them(tmp_path: Path) -> None:
     """The host's page ends, the child's follow, the host resumes after them.
 
-    It resumes on a fresh page whether or not anything follows,
-    so the last page here is empty.
+    doc/layout.md#pages: the page it resumes on is in the document only
+    once a band of the host's is on it, so none follows the last child.
+    The reference leaves that page in, empty.
 
     """
     bands = host('subreport embedded="notes" seq=1 data="[{\'n\': 1}] * 9"')
     printout = built(tmp_path, bands, [{}, {}])
     numbers = [page.number for page in printout.pages]
-    assert numbers == [1, 2, 3, 4, 5, 6, 7]
+    assert numbers == [1, 2, 3, 4, 5, 6]
     assert [texts(page)[:1] for page in printout.pages] == [
         ["host"],
         ["note 1"],
@@ -346,8 +347,210 @@ def test_a_child_with_pages_of_its_own_splices_them(tmp_path: Path) -> None:
         ["host"],
         ["note 1"],
         ["note 1"],
-        [],
     ]
+
+
+def test_two_children_with_pages_of_their_own_follow_each_other(
+    tmp_path: Path,
+) -> None:
+    """doc/layout.md#pages: the page between them holds nothing of the host's.
+
+    So it is left out, and the second child's pages take its number.
+    The reference prints it, with the host's header and footer on it.
+
+    """
+    bands = host(
+        'subreport embedded="notes" seq=1 data="[{\'n\': 1}]"\n'
+        '      subreport embedded="notes" seq=2 data="[{\'n\': 2}]"'
+    ) + (
+        "    header height=6 { field expr=\"'header pn %d' % PAGE_NUMBER\""
+        " left=0 top=0 height=6 }\n"
+    )
+    printout = built(tmp_path, bands, [{}, {}])
+    assert [page.number for page in printout.pages] == [1, 2, 3, 4, 5, 6]
+    assert [texts(page) for page in printout.pages] == [
+        ["header pn 1", "host"],
+        ["note 1"],
+        ["note 2"],
+        ["header pn 4", "host"],
+        ["note 1"],
+        ["note 2"],
+    ]
+
+
+def test_a_page_eject_from_the_page_resumed_on_leaves_it_out(
+    tmp_path: Path,
+) -> None:
+    """doc/layout.md#pages: the page that follows takes its number.
+
+    Each record's band asks for a page of its own, and the page the host
+    resumed on holds nothing yet, so the eject leaves it out rather than
+    ending it empty.  The page after it is built in the new record's
+    context, and the page a group run is on advanced once, not twice.
+    ``FINAL.PAGE_NUMBER`` is the last page in the document.
+
+    """
+    grouped = (
+        NOTES
+        + """
+    group "g" expr="g" {
+      detail height=6 {
+        eject when="REPORT_COUNT > 0"
+        field expr="'row %s gpn %d' % (g, g_PAGE_NUMBER)" left=0 top=0 height=6
+        subreport embedded="notes" seq=1 data="[{'n': 1}]"
+      }
+    }
+    header height=6 {
+      field expr="'header %s pn %d of %d' % (THIS.g, PAGE_NUMBER, FINAL.PAGE_NUMBER)" \\
+            evaltime="report" text="header x pn 9 of 9" left=0 top=0 height=6
+    }
+"""
+    )
+    members = '  records {\n    member "g" type="string"\n  }\n'
+    rows = [{"g": "a"}, {"g": "a"}]
+    printout = built(tmp_path, grouped, rows, members=members)
+    assert [page.number for page in printout.pages] == [1, 2, 3, 4]
+    assert [texts(page) for page in printout.pages] == [
+        ["header a pn 1 of 4", "row a gpn 1"],
+        ["note 1"],
+        ["header a pn 3 of 4", "row a gpn 2"],
+        ["note 1"],
+    ]
+
+
+def test_a_host_that_draws_nothing_prints_only_its_childs_pages(
+    tmp_path: Path,
+) -> None:
+    """doc/layout.md#pages: every page of the host's is empty, and is left out.
+
+    The host only runs the child, once for each group run that has rows
+    for it, as a template converted from PythonReports does where the
+    subreport ran inline there.  Its bands are placed, and draw nothing.
+    The reference prints the first page, each page the host resumes on,
+    and the last one, all of them blank.
+
+    """
+    bands = """
+    embedded "sheet" {
+      parameter "tag" type="string"
+      detail height=6 {
+        field expr="'%s pn %d' % (tag, PAGE_NUMBER)" left=0 top=0 height=6
+      }
+    }
+    group "g" expr="g" {
+      detail height=0
+      summary height=0 printwhen="g != 'b'" {
+        subreport embedded="sheet" seq=1 data="[{}]" {
+          arg "tag" value="g"
+        }
+      }
+    }
+"""
+    members = '  records {\n    member "g" type="string"\n  }\n'
+    rows = [{"g": "a"}, {"g": "a"}, {"g": "b"}, {"g": "c"}]
+    printout = built(tmp_path, bands, rows, members=members)
+    assert [page.number for page in printout.pages] == [1, 2]
+    assert [texts(page) for page in printout.pages] == [["a pn 1"], ["c pn 2"]]
+
+
+def test_an_empty_last_page_is_left_out_where_a_page_comes_before_it(
+    tmp_path: Path,
+) -> None:
+    """doc/layout.md#the-end-of-the-report, with no subreport at all.
+
+    The title asks for a page of its own, and no record follows it,
+    so the page after it holds nothing but its header and footer.
+    A report with no band at all keeps its only page.
+
+    """
+    furniture = (
+        '    header height=6 { field text="header" left=0 top=0 height=6 }\n'
+        '    footer height=6 { field text="footer" left=0 top=0 height=6 }\n'
+        '    detail height=6 { field text="row" left=0 top=0 height=6 }\n'
+    )
+    title = '    title height=6 { eject; field text="title" left=0 top=0 height=6 }\n'
+    printout = built(tmp_path, furniture + title, [])
+    assert [texts(page) for page in printout.pages] == [
+        ["header", "title", "footer"],
+    ]
+    printout = built(tmp_path, furniture, [])
+    assert [texts(page) for page in printout.pages] == [["header", "footer"]]
+
+
+def test_a_deferral_on_a_page_left_out_is_never_set(tmp_path: Path) -> None:
+    """doc/layout.md#pages: the deferred values its headers registered go too.
+
+    The page the host resumes on after the first record's child has
+    its header built for that record, with the deferred field second.
+    On the page that takes its number the field is first and the row
+    second, so setting the field where the first page had it would
+    overwrite the row.
+
+    """
+    bands = (
+        NOTES
+        + """
+    detail height=6 {
+      eject when="REPORT_COUNT > 0"
+      field expr="'row %s' % name" left=0 top=0 height=6
+      subreport embedded="notes" seq=1 data="[{'n': 1}]"
+    }
+    header height=6 {
+      field text="first" printwhen="name == 'a'" left=0 top=0 width=20 height=6
+      field expr="'pn %d' % FINAL.PAGE_NUMBER" evaltime="page" text="pn 9" \\
+            left=30 top=0 width=20 height=6
+    }
+"""
+    )
+    members = '  records {\n    member "name" type="string"\n  }\n'
+    rows = [{"name": "a"}, {"name": "b"}]
+    printout = built(tmp_path, bands, rows, members=members)
+    assert [texts(page) for page in printout.pages] == [
+        ["first", "pn 1", "row a"],
+        ["note 1"],
+        ["pn 3", "row b"],
+        ["note 1"],
+    ]
+
+
+def test_a_childs_own_numbers_leave_the_host_its_last_page(
+    tmp_path: Path,
+) -> None:
+    """doc/layout.md#pages: with `ownpageno`, the host's numbers are its own.
+
+    The page the host resumes on after the last child is left out, so
+    the report ends on the host's page 1 however many the child takes.
+
+    """
+    bands = host(
+        'subreport embedded="notes" seq=1 data="[{\'n\': 1}] * 9" ownpageno=#true'
+    ).replace(
+        'field text="host"',
+        "field expr=\"'host %d of %d' % (PAGE_NUMBER, FINAL.PAGE_NUMBER)\""
+        ' evaltime="report" text="host 9 of 9"',
+    )
+    printout = built(tmp_path, bands)
+    assert [page.number for page in printout.pages] == [1, 1, 2]
+    assert texts(printout.pages[0]) == ["host 1 of 1"]
+
+
+def test_an_xref_on_a_page_left_out_names_nothing(tmp_path: Path) -> None:
+    """doc/layout.md#pages: the page's headers go with it, xrefs and all.
+
+    Only the page the host resumed on has the xref in its header,
+    and its entry never prints, so it would be refused were the page in.
+
+    """
+    bands = host('subreport embedded="notes" seq=1 data="[{\'n\': 1}]"') + (
+        '    header height=6 printwhen="PAGE_NUMBER > 1" {\n'
+        '      xref type="outline" target="\'gone\'" height=5\n'
+        "    }\n"
+        '    summary height=6 printwhen="False" {\n'
+        "      outline title=\"'Gone'\" name=\"'gone'\"\n"
+        "    }\n"
+    )
+    printout = built(tmp_path, bands)
+    assert [texts(page) for page in printout.pages] == [["host"], ["note 1"]]
 
 
 def test_a_template_sets_its_own_page_geometry(tmp_path: Path) -> None:
@@ -363,6 +566,7 @@ report name="Sheet" {
 """
     bands = '    detail height=6 { field text="host" left=0 top=0 height=6;'
     bands += ' subreport template="sheet.kdl" seq=1 data="[{}]" }\n'
+    bands += '    summary height=6 { field text="resumed" left=0 top=0 height=6 }\n'
     printout = built(tmp_path, bands, files={"sheet.kdl": sheet})
     host_page, sheet_page, resumed = printout.pages
     assert host_page.paper is None and resumed.paper is None
@@ -614,9 +818,9 @@ def test_a_page_ended_at_a_group_break_reads_the_run_that_ended(
 
     The child runs before the first band of each new record
     and ends the host's page, which holds nothing of that record:
-    its footer reads the previous one, or the first record read ahead
-    where there is none, and the new run begins where the host resumes,
-    so its page number is 1 there.
+    its footer reads the previous one, and the new run begins where
+    the host resumes, so its page number is 1 there.  The first page
+    holds no band at all, so doc/layout.md#pages leaves it out.
 
     """
     grouped = (
@@ -637,7 +841,6 @@ def test_a_page_ended_at_a_group_break_reads_the_run_that_ended(
     members = '  records {\n    member "g" type="string"\n  }\n'
     printout = built(tmp_path, grouped, [{"g": "a"}, {"g": "b"}], members=members)
     assert [texts(page) for page in printout.pages] == [
-        ["footer a gpn 1"],
         ["note 1"],
         ["row a gpn 1", "footer a gpn 1"],
         ["note 1"],

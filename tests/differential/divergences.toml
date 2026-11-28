@@ -85,8 +85,9 @@
 # every pattern has to match one, not just every entry.  Every other
 # entry still differs as it says it does.
 #
-# After `v0.2.0` came one decision about the start of the report,
-# `first-record-ahead`.
+# After `v0.2.0` came two decisions: one about the start of the report,
+# `first-record-ahead`, and one about pages no band draws on,
+# `empty-page-left-out`.
 #
 # The milestone numbers:
 #   M0: Scaffold and oracle
@@ -1193,4 +1194,39 @@ affects = [
     "probe/subreport/inline",
     "probe/subreport/inline-eject",
     "probe/subreport/pages",
+]
+
+[[divergence]]
+id = "empty-page-left-out"
+summary = "a page no band draws on is left out here where a subreport with pages of its own or the end of the report ends it; the reference prints it blank"
+reason = """\
+The reference prints every page it begins, whether or not a band draws \
+on it: the page a host resumes on after a subreport with pages of its \
+own, at the end of a report that has no summary, between two such \
+subreports on one band, and before a band whose `eject` node asks for \
+a page of its own; the page such a subreport ends before the host has \
+drawn anything; and the page of a child that prints nothing.  Templates \
+converted from PythonReports, where the host only runs the subreport, \
+came out with every other page blank.  doc/layout.md#pages now calls \
+a page empty while no band has drawn on it, its headers and footers \
+aside, and leaves an empty page out where a subreport with pages of its \
+own or the end of the report ends it, unless it would be the only page, \
+and the page a host resumes on whatever ends it.  A page left out takes \
+its headers and the deferred values they registered with it, and the \
+page after it takes its number.  The first two cases ask the question; \
+the other three end on such a page.  Three cases that entries above \
+cover, and name first, show it as well: \
+`probe/subreport/first-record-ahead`, `probe/subreport/ownpageno`, and \
+`probe/subreport/pages-at-a-break`.  When one of those entries retires, \
+its case moves here.  It is a decision rather than a defect, and the \
+reference is the side that changes.\
+"""
+ticket = "0.3.0: empty pages, layout.md#pages"
+since = "2026-11-28"
+affects = [
+    "probe/subreport/resumed",
+    "probe/subreport/empty-host",
+    "probe/subreport/empty",
+    "probe/subreport/paper",
+    "probe/outline/subreports",
 ]
