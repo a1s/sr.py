@@ -35,8 +35,12 @@ class Context:
     Attributes:
         parameters: The report's parameters, by name.
         variables: The accumulators, by name, as they stand.
-        record: The current record, or ``None`` before the first one.
+        record: The current record, or ``None``
+            until the first one has entered the record loop.
         item_number: 1-based index of that record in the data.
+        first: The first record, which ``THIS`` reads ahead until a record
+            has entered the loop, or ``None`` where there are no records:
+            doc/layout.md#before-the-first-record.
         data_count: How many records there are.
         report_count: Detail sections printed since the report began.
         page_count: Detail sections printed since the page began.
@@ -56,6 +60,7 @@ class Context:
     variables: dict[str, Any] = field(default_factory=dict)
     record: Record | None = None
     item_number: int = 0
+    first: Record | None = None
     data_count: int = 0
     report_count: int = 0
     page_count: int = 0
@@ -71,23 +76,31 @@ class Context:
     def record_index(self) -> int | None:
         """Return the current record's 0-based index, for a diagnostic.
 
-        ``ITEM_NUMBER`` is 1-based and is 0 before the first record,
-        which is where a header or a title is built; there the index
-        a diagnostic wants is no index at all.
+        :attr:`item_number` is 1-based and is 0 until a record has entered
+        the loop, which is where the title and the first headers are built.
+        ``THIS`` reads the first record ahead there, but no record produced
+        what is built, so the index a diagnostic wants is no index at all.
 
         """
         return self.item_number - 1 if self.item_number else None
+
+    @property
+    def this(self) -> Record | None:
+        """Return what ``THIS`` reads: the current record, or the first."""
+        return self.first if self.record is None else self.record
 
     def predefined(self) -> dict[str, Any]:
         """Return the predefined variables and their current values.
 
         A group named ``X`` adds ``X_COUNT`` and ``X_PAGE_NUMBER``,
-        per doc/template.md#group.
+        per doc/template.md#group.  ``THIS`` and ``ITEM_NUMBER`` read
+        the first record ahead until a record has entered the loop.
 
         """
+        reading_ahead = self.record is None and self.first is not None
         found: dict[str, Any] = {
-            "THIS": self.record,
-            "ITEM_NUMBER": self.item_number,
+            "THIS": self.this,
+            "ITEM_NUMBER": 1 if reading_ahead else self.item_number,
             "DATA_COUNT": self.data_count,
             "REPORT_COUNT": self.report_count,
             "PAGE_COUNT": self.page_count,
@@ -116,8 +129,9 @@ class Context:
 
         """
         names: dict[str, Any] = {}
-        if self.record is not None:
-            names.update(self.record.fields)
+        this = self.this
+        if this is not None:
+            names.update(this.fields)
         names.update(self.variables)
         names.update(self.parameters)
         names.update(self.predefined())

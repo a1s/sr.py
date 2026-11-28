@@ -614,8 +614,9 @@ def test_a_page_ended_at_a_group_break_reads_the_run_that_ended(
 
     The child runs before the first band of each new record
     and ends the host's page, which holds nothing of that record:
-    its footer reads the previous one, and the new run begins where the host
-    resumes, so its page number is 1 there.
+    its footer reads the previous one, or the first record read ahead
+    where there is none, and the new run begins where the host resumes,
+    so its page number is 1 there.
 
     """
     grouped = (
@@ -636,7 +637,7 @@ def test_a_page_ended_at_a_group_break_reads_the_run_that_ended(
     members = '  records {\n    member "g" type="string"\n  }\n'
     printout = built(tmp_path, grouped, [{"g": "a"}, {"g": "b"}], members=members)
     assert [texts(page) for page in printout.pages] == [
-        ["footer None gpn 1"],
+        ["footer a gpn 1"],
         ["note 1"],
         ["row a gpn 1", "footer a gpn 1"],
         ["note 1"],

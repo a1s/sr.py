@@ -1,14 +1,9 @@
 // probes/layout/guarded-footer.kdl -- a footer that reserves nothing.
 //
-// doc/layout.md#what-a-header-or-footer-sees gives this guard
-// as the way a footer reads a record field safely:
-//
-//   field expr="region" printwhen="THIS != None"
-//
-// which means the band is suppressed at reservation, because the frame
-// is built before any record is read, and printed at the end of the page,
-// because by then `THIS` is the last record.  So the page reserves nothing
-// for it and it is drawn anyway.
+// A footer guarded by `printwhen="PAGE_COUNT > 0"` is suppressed
+// at reservation, because the frame is built before any row is on the
+// page, and printed at the end of the page, because by then one is.
+// So the page reserves nothing for it and it is drawn anyway.
 //
 // The page is 200pt tall and the band is 14, and the mark lands at 186:
 // a footer's bottom edge is the page frame's bottom rather than the
@@ -16,7 +11,12 @@
 // and keeps the band on the page when they do not.
 //
 // The header is guarded the same way and is not printed at all: it is
-// built once, at the top of the page, where there is still no record.
+// built once, at the top of the page, where there is still no row.
+//
+// The guard was `THIS != None` until the report read its first record
+// ahead, which doc/layout.md#before-the-first-record describes and
+// probes/pagination/first-record-ahead.kdl asks about: that guard
+// holds at reservation now, and the question went with it.
 //
 // doc/layout.md#headerfooter-reservation is what this became.
 
@@ -27,10 +27,10 @@ report name="layout/guarded-footer" {
   }
   layout width=400 height=200 leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
     style font="body" color="black"
-    header height=14 printwhen="THIS != None" {
+    header height=14 printwhen="PAGE_COUNT > 0" {
       field expr="'header %d' % n" left=0 top=0 width=390 height=12
     }
-    footer height=14 printwhen="THIS != None" {
+    footer height=14 printwhen="PAGE_COUNT > 0" {
       field expr="'footer %d' % n" left=0 top=0 width=390 height=12
     }
     detail height=26 {

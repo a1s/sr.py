@@ -244,8 +244,11 @@ with the expression language's `==`.
 
 `record` is absent from a warning that no record produced, which is every
 warning raised at load: an `unknown` is found while the template is read
-and before any data is. A warning about a property carries a `prop` key
-naming it, and one about a node does not.
+and before any data is. So is one raised before the record loop has reached
+a record, in the `title` or a first page's header among others, although
+`THIS` [reads the first record](layout.md#before-the-first-record) there.
+A warning about a property carries a `prop` key naming it, and one about
+a node does not.
 
 **Warnings appear in the order the build raised them**, which for a load
 diagnostic is document order and for anything raised while pages are being

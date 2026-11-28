@@ -12,8 +12,10 @@
 // - `gone` is on an element that its `printwhen` suppressed,
 //   and on a band that never prints, and is left out;
 // - `foot` is on a footer that prints when it is reserved,
-//   before any record, and not when it is placed; the reservation
-//   measured it, so it is listed.
+//   before any row, and not when it is placed; the reservation
+//   measured it, so it is listed.  Its guard was `THIS == None`
+//   until doc/layout.md#before-the-first-record read the first
+//   record ahead, which made it false at reservation as well.
 //
 // Every one of them is still resolved at load, so a font that cannot
 // be found is refused whether or not it would have been listed.
@@ -44,7 +46,7 @@ report name="printout/used-fonts" {
         style font="gone"
       }
     }
-    footer printwhen="THIS == None" {
+    footer printwhen="PAGE_COUNT == 0" {
       field text="f" left=0 width=100 top=0 height=12 {
         style font="foot"
       }

@@ -1,0 +1,42 @@
+// probes/pagination/first-record-ahead.kdl -- the title and the first headers read the first record ahead.
+//
+// doc/layout.md#before-the-first-record: until the first record enters
+// the record loop, `THIS` is that record and `ITEM_NUMBER` is 1, so a band
+// built before the loop can name a field.  Nothing else reads ahead:
+// `REPORT_COUNT` and the `detail` total have counted nothing, and only
+// the `iter="report"` variable has folded the record, at the start.
+//
+// The title's `eject` gives it page 1 to itself, and that eject comes
+// before the loop: page 1's header and footer, and page 2's header,
+// are all built then, and all read Alpha.  So does `FINAL.THIS`
+// on page 1, which ends before any record has entered the loop.
+// Page 2's footer reads the last record, Gamma, as any footer does.
+//
+// Each field reads `name` through `THIS`, so that a reference
+// that leaves `THIS` as `None` there still builds and says so.
+
+report name="pagination/first-record-ahead" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  records {
+    member "name" type="string"
+    member "n" type="int"
+  }
+  variable "total" expr="n" calc="sum" iter="detail" reset="report"
+  variable "first" expr="THIS.name if THIS != None else None" calc="first" iter="report" reset="report"
+  layout width=200 height=80 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    title height=8 {
+      field expr="'title %s it %d rc %d total %s first %s' % (THIS.name if THIS != None else None, ITEM_NUMBER, REPORT_COUNT, total, first)" left=0 top=0 height=6
+      eject type="page"
+    }
+    header height=8 {
+      field expr="'header pn %d %s it %d' % (PAGE_NUMBER, THIS.name if THIS != None else None, ITEM_NUMBER)" left=0 top=0 height=6
+    }
+    footer height=8 {
+      field expr="'footer pn %d %s it %d final %s' % (PAGE_NUMBER, THIS.name if THIS != None else None, ITEM_NUMBER, FINAL.THIS.name if FINAL.THIS != None else None)" evaltime="page" left=0 top=0 height=6
+    }
+    detail height=8 {
+      field expr="'row %s it %d' % (name, ITEM_NUMBER)" left=0 top=0 height=6
+    }
+  }
+}

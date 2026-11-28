@@ -941,13 +941,16 @@ def test_a_run_without_a_title_begins_where_its_first_row_lands(
     assert second[0] == "d2 1"
 
 
-def test_a_page_the_first_record_never_reaches_ends_before_it(
+def test_a_page_the_first_record_never_reaches_reads_it_ahead(
     tmp_path: Path,
 ) -> None:
-    """Before the first record's first band, a footer's `THIS` is `None`.
+    """Before the first record's first band, a footer reads that record ahead.
 
     The report's title leaves too little of the first page for the first
-    group's title, which moves on, so that page carries no record.
+    group's title, which moves on, so that page carries no record.  Its
+    footer is built against the context from before the record entered
+    the loop, where `THIS` is the first record and `ITEM_NUMBER` is 1:
+    doc/layout.md#before-the-first-record.
 
     """
     footer = said("'F %d %s' % (ITEM_NUMBER, THIS.a if THIS else None)")
@@ -959,7 +962,73 @@ def test_a_page_the_first_record_never_reaches_ends_before_it(
         keyed(1),
         members=GROUP,
     )
-    assert pages(printout)[0][-1] == "F 0 None"
+    assert pages(printout)[0][-1] == "F 1 1"
+
+
+def test_the_title_and_the_first_header_read_the_first_record_ahead(
+    tmp_path: Path,
+) -> None:
+    """doc/layout.md#before-the-first-record: no guard while there is data.
+
+    Both bands name a field bare, which would not evaluate with
+    `THIS` as `None`.  Only `THIS` and `ITEM_NUMBER` read ahead,
+    so nothing has been counted when they are built.
+
+    """
+    seen = "'%s %d %d %d' % ({}, a, ITEM_NUMBER, REPORT_COUNT)"
+    printout = built(
+        tmp_path,
+        band("header", said(seen.format("'H'")), "height=6")
+        + band("title", said(seen.format("'T'")), "height=6")
+        + band("detail", said("'r%d %d' % (a, ITEM_NUMBER)"), "height=6"),
+        keyed(7, 8),
+        members=KEYED,
+    )
+    assert pages(printout) == [["H 7 1 0", "T 7 1 0", "r7 1", "r8 2"]]
+
+
+def test_with_no_records_a_bare_field_has_nothing_to_read(
+    tmp_path: Path,
+) -> None:
+    """With no records `THIS` is `None`, and nothing reads ahead."""
+    with pytest.raises(BuildError, match="undefined: a"):
+        built(
+            tmp_path,
+            band("header", said("'H %d' % a"), "height=6") + ROW,
+            [],
+            members=KEYED,
+        )
+
+
+TWO_STRINGS = """  records {
+    member "s" type="string"
+    member "t" type="string"
+  }
+"""
+
+
+def test_a_warning_raised_before_the_loop_names_no_record(
+    tmp_path: Path,
+) -> None:
+    """doc/printout.md#header-line: no record produced the title.
+
+    The title reads the first record ahead and sets a character
+    the face lacks, and the warning about it carries no `record`.
+    Another such character, set by the first row, carries that row's.
+
+    """
+    bands = band("title", said("s"), "height=6")
+    bands += band("detail", said("t"), "height=6")
+    printout = built(
+        tmp_path,
+        bands,
+        [{"s": chr(0x4E00), "t": chr(0x4E01)}],
+        members=TWO_STRINGS,
+    )
+    assert [(one.kind, one.record) for one in printout.warnings] == [
+        ("glyph", None),
+        ("glyph", 0),
+    ]
 
 
 NESTED = """  records {

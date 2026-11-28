@@ -1112,25 +1112,33 @@ def test_a_header_may_read_a_variable(tmp_path: Path) -> None:
     assert said == ["seen None", "2", "3", "total 5"]
 
 
-def test_a_footer_guarded_on_a_record_still_lands_on_the_page(
+def test_a_footer_that_reserves_nothing_still_lands_on_the_page(
     tmp_path: Path,
 ) -> None:
-    """The spec's own guard reserves nothing and prints anyway.
+    """A footer suppressed at reservation prints anyway, on the page.
 
-    `printwhen="THIS != None"` is false when the frame reserves space,
-    because no record has been read, and true when the footer is built
-    at the end of the page.  Its bottom edge is the page frame's,
-    so it is on the page either way.
+    `printwhen="PAGE_COUNT > 0"` is false when the frame reserves space,
+    because no row is on the page yet, and true when the footer is built
+    at the end of the page.  So the row has the whole frame to grow into,
+    and the footer's bottom edge is the page frame's all the same.
+
+    The guard was `THIS != None` until the report read its first record
+    ahead, which makes that one true at reservation as well:
+    doc/layout.md#before-the-first-record.
 
     """
     printout = built(
         tmp_path,
-        '    footer height=14 printwhen="THIS != None" {\n'
+        '    footer height=14 printwhen="PAGE_COUNT > 0" {\n'
         '      field text="foot" left=0 top=0 width=90\n'
         "    }\n"
-        '    detail height=12 { field text="row" left=0 top=0 width=90 }',
+        "    detail height=12 {\n"
+        "      field expr=\"'vs %s' % VERTICAL_SPACE\" left=0 top=0 width=90\n"
+        "    }",
     )
-    foot = marks(printout)[-1]
+    row, foot = marks(printout)
+    assert isinstance(row, Text)
+    assert row.lines == ("vs 800.0",), "the footer reserved nothing"
     assert isinstance(foot, Text)
     assert foot.lines == ("foot",)
     # The band is 14 tall and ends at the page frame's bottom, so it
