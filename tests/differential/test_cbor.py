@@ -11,21 +11,22 @@ A case keeps its identifier, so the divergence register and
 the pending list cover it as they cover its NDJSON build: a case
 that differs for a reason doc/ records differs in either encoding.
 
-Two things of the reference's are set right before the comparison.
-One is the image `type` the NDJSON comparison drops as well.
-The other is an empty `groupRuns` or `groupKeys`: doc/printout.md
-leaves both out while no group has opened, which the reference does
-in NDJSON and not in CBOR, so comparing them would leave every case
-without a group differing and hide whatever else differs in it.
-The divergence `cbor-empty-group-tables` registers that, and
+One thing of the reference's is set right before the comparison,
+an empty `groupRuns` or `groupKeys`.  doc/printout.md leaves both out
+while no group has opened, which the reference does in NDJSON and not
+in CBOR, so comparing them would leave every case without a group
+differing and hide whatever else differs in it.  The divergence
+`cbor-empty-group-tables` registers that, and
 `cli/format/over-a-known-extension` keeps it visible, being the
 one command line that writes a CBOR file and compares it whole.
 
-There was a third until the reference began writing the three tables
-whose keys are names, `data`, `groupRuns`, and `groupKeys`, in the
-sorted order doc/printout.md gives them; sorting them here is no longer
-needed, and nothing else is sorted, so what the comparison reads is
-otherwise the bytes the reference wrote.
+There were two more.  The three tables whose keys are names, `data`,
+`groupRuns`, and `groupKeys`, were sorted here until the reference
+began writing them in the order doc/printout.md gives them.  The `type`
+the reference wrote on every image mark was dropped here until its
+`v0.2.0` stopped writing one.  Neither is needed now, and nothing else
+is changed, so what the comparison reads is otherwise the bytes the
+reference wrote.
 
 """
 
@@ -84,10 +85,8 @@ GROUP_TABLES = ("groupRuns", "groupKeys")
 def as_compared(printout: bytes) -> bytes:
     """Return a reference CBOR printout with what is set right set right.
 
-    Its image `type` fields are dropped, as
-    :func:`~tests.differential.test_corpus.without_image_types` drops them
-    from NDJSON, and so is an empty group table.  A record that needs
-    either is decoded, changed, and encoded again; every other record
+    An empty group table is dropped from its header.  A header that
+    has one is decoded, changed, and encoded again; every other record
     keeps the bytes the reference wrote, so the encoding is compared
     wherever nothing had to change.
 
@@ -96,9 +95,7 @@ def as_compared(printout: bytes) -> bytes:
     start = 0
     while start < len(printout):
         record, end = cbor_item(printout, start, 0)
-        changed = drop_image_types(record)
-        changed = drop_empty_group_tables(record) or changed
-        if changed:
+        if drop_empty_group_tables(record):
             kept += cbor2.dumps(record)
         else:
             kept += printout[start:end]
@@ -127,26 +124,6 @@ def drop_empty_group_tables(record: Any) -> bool:
         if record.get(name) == {}:
             del record[name]
             dropped = True
-    return dropped
-
-
-def drop_image_types(value: Any) -> bool:
-    """Remove `type` from every image mark inside a record, saying whether any went.
-
-    Args:
-        value: A record, or anything inside one.
-
-    """
-    dropped = False
-    if isinstance(value, dict):
-        if value.get("kind") == "image" and "type" in value:
-            del value["type"]
-            dropped = True
-        for item in value.values():
-            dropped = drop_image_types(item) or dropped
-    elif isinstance(value, list):
-        for item in value:
-            dropped = drop_image_types(item) or dropped
     return dropped
 
 
@@ -217,20 +194,6 @@ def test_the_cbor_cases_are_in_the_corpus() -> None:
     idents = [case.ident for case in corpus()]
     for pattern in CBOR_CASES:
         assert fnmatch.filter(idents, pattern), f"{pattern} matches no case"
-
-
-def test_only_an_image_marks_type_is_dropped_from_cbor() -> None:
-    image = {"kind": "image", "box": {"x": 0}, "type": "png", "data": "wide.png"}
-    barcode = {"kind": "barcode", "type": "Code128"}
-    header = cbor2.dumps({"sr": 1, "kind": "header"})
-    page = cbor2.dumps({"kind": "page", "marks": [image, barcode]})
-    stripped = as_compared(header + page)
-    assert stripped.startswith(header)
-    rest = cbor2.loads(stripped[len(header) :])
-    assert rest["marks"] == [
-        {"kind": "image", "box": {"x": 0}, "data": "wide.png"},
-        barcode,
-    ]
 
 
 def test_a_record_that_needs_nothing_keeps_the_bytes_it_came_in() -> None:

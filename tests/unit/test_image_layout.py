@@ -322,9 +322,10 @@ def test_the_format_is_sniffed_from_the_bytes(tmp_path: Path) -> None:
 
 
 def test_type_is_not_an_image_property(tmp_path: Path, wide: bytes) -> None:
-    """This engine's answer; the reference takes `type` and writes it.
+    """An image has no `type`, so one written on it is an unknown property.
 
-    See `image-type-removed` in divergences.toml.
+    doc/template.md#image.  The reference took one and wrote it on the
+    mark until its v0.2.0, which retired `image-type-removed`.
 
     """
     printout = built(

@@ -128,9 +128,7 @@ and its `--strict-fonts`, from the repository root, so that the paths
 it prints are the same on every machine. The dump is of the printout this
 engine built, inspected by both engines: a printout the two disagree on is
 the printout test's to report, and dumping one document with both dumpers
-keeps a difference here a difference between the dumpers. One column of the
-reference's dump is dropped before the comparison, the format of an image,
-for the reason `image-type-removed` gives.
+keeps a difference here a difference between the dumpers.
 
 A report goes by its own identifier, `validate/` or `inspect/` and then
 its case's, as a render does.

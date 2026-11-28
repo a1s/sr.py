@@ -74,6 +74,15 @@
 # comparison then holds the two to one exit code and nothing else;
 # see test_corpus.py.
 #
+# At `v0.2.0` -- `0b6e671`, reporting `sr 0.2.0` -- the reference
+# gave an image no `type`, and `image-type-removed` came out with it.
+# The comparison no longer drops that field from the reference's
+# printout, in NDJSON or CBOR, nor its column from the reference's dump.
+# What the entry still covered, the check's warnings about `type`,
+# differs only as every load diagnostic does, and moved to
+# `load-diagnostic-spelling`.  Every other entry still differs as
+# it says it does.
+#
 # The milestone numbers:
 #   M0: Scaffold and oracle
 #   M1: Close the specification gaps
@@ -105,7 +114,7 @@ engine is the side that changes.\
 """
 ticket = "M1: string semantics, expressions.md"
 since = "2026-09-06"
-affects = ["probe/expressions/strings", "probe/expressions/strings-*"]
+affects = ["probe/expressions/strings"]
 
 [[divergence]]
 id = "string-elems-dropped"
@@ -757,38 +766,6 @@ since = "2026-10-10"
 affects = ["probe/records/byte-order-mark"]
 
 [[divergence]]
-id = "image-type-removed"
-summary = "an image has no `type` here, in the template or on the mark; the reference takes one and writes one on every image mark"
-reason = """\
-`type` converts nothing in the reference: a PDF built from PNG bytes \
-given `type="jpeg"` is byte for byte the PDF built without it, from \
-`build` and from `render` alike, so all it does is let the printout name \
-a format the bytes do not have.  doc/template.md#image now says that \
-nothing converts an image and gives an image no `type`, so one written \
-on it is an unknown name, and doc/printout.md#image records no format on \
-the mark: a renderer sniffs the bytes, as the engine does.  The \
-reference writes the format on every image mark, and the comparison \
-drops it, since every case with an image would differ otherwise; see \
-`without_image_types` in test_corpus.py.  What stays visible is the \
-template side: the probe gives three images a `type`, and the warnings \
-about them reach this engine's printout and not the reference's.  This \
-also retires a defect in the reference, which keeps the `type` the \
-first element gave a file for every later element reading the same \
-path.  A decision, since doc/ never said what `type` does; the \
-reference is the side that changes.  The check here lists the three \
-warnings about `type`, and the reference's lists none.  The reference's \
-dump also writes a format on an image's line, read from the mark's `type`, \
-and empty for a printout of this engine's; test_reports.py drops that \
-column as test_corpus.py drops the field.\
-"""
-ticket = "M11: image, template.md#image"
-since = "2026-10-10"
-affects = [
-    "probe/image/type",
-    "validate/probe/image/type",
-]
-
-[[divergence]]
 id = "image-without-pixels"
 summary = "an image of no pixels on an axis is refused here; the reference builds one"
 reason = """\
@@ -1127,6 +1104,7 @@ file as it was given.\
 ticket = "M15: positions from the KDL reader (PLAN.md, dependencies); the file's name filed against the Go engine"
 since = "2026-10-17"
 affects = [
+    "validate/probe/image/type",
     "validate/probe/layout/band-height",
     "validate/probe/layout/style-walk",
 ]

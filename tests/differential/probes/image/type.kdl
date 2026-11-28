@@ -1,25 +1,20 @@
 // probes/image/type.kdl -- an image given a `type`.
 //
-// A registered divergence: a decision, and the reference is the side
-// that changes.  See `divergences.toml`, entry `image-type-removed`.
+// Nothing converts an image: the bytes are sniffed and their own header
+// read, so the size is right whatever a `type` claims, and the PDF embeds
+// them by what they are.  So doc/template.md#image gives an image no
+// `type`, and each one written here is an unknown property, accepted
+// with a warning and ignored.  Both engines agree on that since the
+// reference's v0.2.0, which retired the divergence `image-type-removed`.
 //
-// The reference takes `type` and writes it as the mark's `type`, and that
-// is all it does: the bytes are still sniffed and their own header read,
-// so the size is right whatever `type` claims, and the PDF embeds them by
-// what they are.  Nothing converts them.  So doc/template.md#image gives
-// an image no `type`, and here each one written is an unknown property,
-// accepted with a warning and ignored.
-//
-// - `a` is PNG bytes given `type="jpeg"`: the reference's mark
-//   says `jpeg`, and is 24 by 12, which only the PNG header says;
+// - `a` is PNG bytes given `type="jpeg"`, and is 24 by 12,
+//   which only the PNG header says;
 // - `b` is JPEG bytes given `type="png"`, the other way round;
 // - `c` gives the type the content has;
 // - `d` gives none, and the content's own type is sniffed, not the name's.
 //
-// The comparison drops the `type` the reference writes on every image mark,
-// so what differs is the three warnings.  Each element reads its own file,
-// because the reference keeps the first element's `type` for every later one
-// reading the same path.
+// Each element reads its own file, because the reference used to keep
+// the first element's `type` for every later one reading the same path.
 
 report name="image/type" {
   font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
