@@ -1916,16 +1916,19 @@ A page is **empty** while no band placed on it has drawn anything:
 no mark and no outline entry, from a band of the report's or one
 an inline subreport places. Its headers and footers do not count.
 An empty page is left out where a subreport with pages of its own
-ends it, and where the [end of the report](#the-end-of-the-report)
-does, unless it would be the document's only page. The page the host
-resumes on after such a subreport is left out whatever ends it while it
-is empty, a page eject included. A page left out gets no footer, and its
-headers go with it, along with the deferred values they registered.
-Its number is not used: `PAGE_NUMBER` goes back by one, and so does each
-group's `_PAGE_NUMBER` that the page advanced, so a page that follows
-takes the number this one had, and is the page the host resumes on
-in turn where this one was. The scopes the page began stay begun,
-and what was counted on it stays counted.
+ends it, where the end of that subreport's own report does, and where
+the [end of the report](#the-end-of-the-report) does, unless the document
+would then have no page at all. The page the host resumes on after such
+a subreport is left out whatever ends it while it is empty, a page eject
+included. A page left out gets no footer, and its headers go with it,
+along with the deferred values they registered. Its number is not used:
+`PAGE_NUMBER` goes back by one, and so does each group's `_PAGE_NUMBER`
+that the page advanced, so a page that follows takes the number this one
+had, and is the page the host resumes on in turn where this one was.
+The scopes the page began stay begun, and what was counted on it stays
+counted. A group run whose first band was placed on it is
+[opening](#sequence) again, so its `_PAGE_NUMBER` is 1 on the first
+page of the run that is in the document.
 
 So a subreport on the last band of a report that has no summary
 leaves no empty page at the end, two subreports with pages of their own

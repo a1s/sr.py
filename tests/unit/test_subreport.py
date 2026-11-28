@@ -54,6 +54,7 @@ def built(
     *,
     members: str = "",
     files: dict[str, str] | None = None,
+    overflow: bool = False,
 ) -> Printout:
     """Build a report and return its printout.
 
@@ -63,6 +64,7 @@ def built(
         rows: The records, or ``None`` for one record nothing reads.
         members: What goes between the font and the layout.
         files: Other templates to write beside it, by file name.
+        overflow: Whether a band that fits no frame is a warning.
 
     """
     for name, text in (files or {}).items():
@@ -73,7 +75,11 @@ def built(
     data = tmp_path / "rows.jsonl"
     lines = [json.dumps(row) for row in ([{"n": 1}] if rows is None else rows)]
     data.write_bytes("".join(line + "\n" for line in lines).encode("utf-8"))
-    asked = Options(build_time="2026-08-04T09:12:44Z", strict_fonts=True)
+    asked = Options(
+        build_time="2026-08-04T09:12:44Z",
+        strict_fonts=True,
+        allow_overflow=overflow,
+    )
     return build(template, data, asked).printout
 
 
@@ -475,6 +481,130 @@ def test_an_empty_last_page_is_left_out_where_a_page_comes_before_it(
     ]
     printout = built(tmp_path, furniture, [])
     assert [texts(page) for page in printout.pages] == [["header", "footer"]]
+
+
+# An embedded layout with no records of its own, whose one row
+# shows what it is called with and the page it lands on.
+SHEET = """
+    embedded "sheet" {
+      parameter "tag" type="string"
+      detail height=6 {
+        field expr="'%s pn %d' % (tag, PAGE_NUMBER)" left=0 top=0 height=6
+      }
+    }
+"""
+
+GROUPED = '  records {\n    member "g" type="string"\n  }\n'
+
+
+@pytest.mark.parametrize(
+    ("bands", "pages"),
+    [
+        pytest.param(
+            NOTES
+            + """
+    group "one" expr="1" {
+      detail height=6 {
+        field text="host" left=0 top=0 height=6
+        subreport embedded="notes" seq=1 data="[{'n': 1}]"
+      }
+      summary height=2
+    }
+    summary height=80 { field text="tall" left=0 top=0 height=80 }
+""",
+            [(1, ["host"]), (2, ["note 1"]), (3, ["tall"])],
+            id="resumed",
+        ),
+        pytest.param(
+            NOTES
+            + "    detail height=80 {\n"
+            + '      field text="tall" left=0 top=0 height=80\n'
+            + '      subreport embedded="notes" seq=-1 data="[{\'n\': 1}]"'
+            + " ownpageno=#true\n"
+            + "    }\n",
+            [(1, ["note 1"]), (1, ["tall"])],
+            id="first",
+        ),
+    ],
+)
+def test_a_band_too_tall_after_a_page_left_out_overflows(
+    tmp_path: Path, bands: str, pages: list[tuple[int, list[str]]]
+) -> None:
+    """doc/layout.md#placing-a-band: it is carried from a page once.
+
+    The page it is first measured on was begun after a page left out,
+    and takes that page's number: the page the host resumed on, with
+    a group summary on it that draws nothing, or the host's first page,
+    resumed on after a child that numbers its own pages.
+    Carrying the band leaves that page out in turn, and the page that
+    follows is one it has been carried to, whatever number it takes.
+
+    """
+    with pytest.raises(BuildError, match="the band measures 80 pt"):
+        built(tmp_path, bands)
+    printout = built(tmp_path, bands, overflow=True)
+    assert [(page.number, texts(page)) for page in printout.pages] == pages
+
+
+def test_an_empty_child_leaves_no_page_where_the_document_has_none(
+    tmp_path: Path,
+) -> None:
+    """doc/layout.md#pages: only the report's own last page is ever kept.
+
+    The host draws nothing, and its first page is left out
+    as the first child runs.  That child has no rows, so its page
+    is empty too, and the document has no page yet when it ends; it is
+    left out all the same, since the host's pages are still to come.
+
+    """
+    bands = (
+        SHEET
+        + """
+    group "g" expr="g" {
+      detail height=0
+      summary height=0 {
+        subreport embedded="sheet" seq=1 data="[] if g == 'a' else [{}]" {
+          arg "tag" value="g"
+        }
+      }
+    }
+"""
+    )
+    rows = [{"g": "a"}, {"g": "b"}, {"g": "c"}]
+    printout = built(tmp_path, bands, rows, members=GROUPED)
+    assert [texts(page) for page in printout.pages] == [["b pn 1"], ["c pn 2"]]
+
+
+def test_a_run_begun_on_a_page_left_out_opens_again(tmp_path: Path) -> None:
+    """doc/layout.md#pages: its page number is 1 on its first page left in.
+
+    Run b's title draws nothing and lands on the page the host resumed
+    on, so the run has begun there.  Its detail's eject then leaves that
+    page out, and the page that follows is the run's first in the document.
+
+    """
+    bands = (
+        NOTES
+        + """
+    group "g" expr="g" {
+      title height=0
+      detail height=6 {
+        eject when="REPORT_COUNT > 0"
+        field expr="'row %s gpn %d pn %d' % (g, g_PAGE_NUMBER, PAGE_NUMBER)" \\
+              left=0 top=0 height=6
+        subreport embedded="notes" seq=1 data="[{'n': 1}]"
+      }
+    }
+"""
+    )
+    rows = [{"g": "a"}, {"g": "b"}]
+    printout = built(tmp_path, bands, rows, members=GROUPED)
+    assert [texts(page) for page in printout.pages] == [
+        ["row a gpn 1 pn 1"],
+        ["note 1"],
+        ["row b gpn 1 pn 3"],
+        ["note 1"],
+    ]
 
 
 def test_a_deferral_on_a_page_left_out_is_never_set(tmp_path: Path) -> None:
