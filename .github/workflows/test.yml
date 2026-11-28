@@ -112,7 +112,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: a1s/sr
-          ref: e20f237e2130cf42d3d74993febc4eec0d53b1d8
+          ref: 0b6e671052ceea19ec8f2e67a840df10e390819d # v0.2.0
           path: tmp/sr
           persist-credentials: false
 

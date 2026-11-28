@@ -3,10 +3,9 @@
 Every case in the corpus is built by the reference and by this engine
 into one directory, and the two printouts are compared.  A case the
 divergence register covers is allowed to differ, and is required to.
-One field of the reference's is dropped before the comparison, the `type`
-of an image mark, for the reason :func:`without_image_types` gives.
-Its header is stamped with this engine's version in place of its own,
-for the reason :func:`~tests.differential.diff.restamped` gives.
+The reference's header is stamped with this engine's version in place
+of its own, for the reason :func:`~tests.differential.diff.restamped`
+gives.
 
 This engine's printout is also read back from the file it wrote and
 held to the twelve [invariants](doc/printout.md#invariants), which is
@@ -18,7 +17,6 @@ and this checks what the writer made of it.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -31,25 +29,6 @@ from tests.differential.cases import REFUSED, ROOT, Case, corpus, probe_cases
 from tests.differential.diff import compare_printouts, restamped
 from tests.differential.engines import Build, BuildFailed, Engine, run
 from tests.differential.register import Divergence, Register
-
-# The `type` the reference writes on every image mark, right after the
-# mark's box, which is flat.  doc/printout.md#image has no such field.
-IMAGE_TYPE = re.compile(rb'("kind":"image","box":\{[^{}]*\}),"type":"[a-z]+"')
-
-
-def without_image_types(printout: bytes) -> bytes:
-    """Return a printout with the reference's image `type` fields dropped.
-
-    The one field the comparison does not hold the reference to.
-    This engine writes no format on an image mark, and the reference writes
-    one on every image mark, so comparing it would leave every case with an
-    image differing and hide whatever else differs in it.  The divergence
-    `image-type-removed` registers the difference, and the probes that
-    still give an image a `type` keep it visible: here that is an unknown
-    property, and the warning about it reaches the printout.
-
-    """
-    return IMAGE_TYPE.sub(rb"\1", printout)
 
 
 def attempt(engine: Engine, case: Case, directory: Path) -> Build | BuildFailed:
@@ -166,7 +145,7 @@ def judge(
     build_directory: Path,
     register: Register,
     pending: Register,
-    without_types: Callable[[bytes], bytes] | None = None,
+    as_compared: Callable[[bytes], bytes] | None = None,
 ) -> None:
     """Build a case with both engines and hold the two printouts to each other.
 
@@ -177,11 +156,11 @@ def judge(
         build_directory: Where both write.
         register: The divergences.
         pending: What this engine does not build yet.
-        without_types: What drops the reference's image `type` fields
-            from its printout, for the case's encoding.
+        as_compared: What sets the reference's printout right before
+            the comparison, for an encoding that needs it; the NDJSON
+            comparison reads the reference's bytes as they are.
 
     """
-    strip = without_types or without_image_types
     missing = case.missing_inputs()
     assert not missing, f"{case.ident}: missing input files: " + ", ".join(
         str(path) for path in missing
@@ -220,8 +199,10 @@ def judge(
     assert not broken, f"{case.ident}: the printout breaks " + "; ".join(broken)
 
     theirs = restamped(reference_build.printout, oracle.version, local.version)
+    if as_compared is not None:
+        theirs = as_compared(theirs)
     comparison = compare_printouts(
-        strip(theirs),
+        theirs,
         local_build.printout,
         left_name=oracle.name,
         right_name=local.name,
@@ -364,16 +345,6 @@ def test_corpus_is_not_empty() -> None:
 
     """
     assert corpus(), "the differential corpus is empty"
-
-
-def test_only_an_image_marks_type_is_dropped() -> None:
-    image = b'{"kind":"image","box":{"x":0,"y":0,"width":24,"height":12},'
-    barcode = b'{"kind":"barcode","box":{"x":0,"y":0,"width":9,"height":9},'
-    printout = image + b'"type":"png","data":"wide.png"}' + barcode
-    printout += b'"type":"Code128"}'
-    assert without_image_types(printout) == (
-        image + b'"data":"wide.png"}' + barcode + b'"type":"Code128"}'
-    )
 
 
 def refusal(name: str, code: int | None) -> BuildFailed:

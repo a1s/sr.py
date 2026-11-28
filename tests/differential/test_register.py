@@ -9,6 +9,7 @@ than dropped.
 
 from __future__ import annotations
 
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -68,13 +69,15 @@ def test_the_examples_are_never_excused() -> None:
             assert entry is None, f"{said} {entry.ident}"
 
 
-def test_every_entry_covers_a_case_that_exists() -> None:
+def test_every_pattern_covers_a_case_that_exists() -> None:
     """An entry whose probe was renamed excuses nothing, forever, silently.
 
     That is the register's blind spot: the "stops differing" rule only fires
     for a case that runs, so an entry pointing at a case that has gone leaves
-    no trace.  Enforced from the moment there are probes to point at -- before
-    M1 there are none, and the four shipped entries name theirs in advance.
+    no trace.  Each pattern is held to it, and not only each entry, since
+    a pattern that has gone beside one that has not would pass otherwise.
+    Enforced from the moment there are probes to point at -- before M1
+    there are none, and the four shipped entries name theirs in advance.
 
     """
     probes = probe_cases()
@@ -82,11 +85,12 @@ def test_every_entry_covers_a_case_that_exists() -> None:
         pytest.skip("no probes yet; M1 adds them, and this starts enforcing")
     known = identifiers()
     for entry in load_register().entries:
-        assert any(entry.matches(ident) for ident in known), (
-            f"divergence {entry.ident!r} matches no case; its patterns are "
-            f"{list(entry.affects)}. Either the probe was renamed, or the "
-            "entry outlived it and should be removed."
-        )
+        for pattern in entry.affects:
+            assert any(fnmatch(ident, pattern) for ident in known), (
+                f"divergence {entry.ident!r} has a pattern that matches "
+                f"no case, {pattern!r}. Either the probe was renamed, or the "
+                "pattern outlived it and should be removed."
+            )
 
 
 def test_a_pattern_matches(tmp_path: Path) -> None:

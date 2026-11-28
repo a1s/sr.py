@@ -9,6 +9,7 @@ one expected failure with two reasons is a reason nobody reads.
 
 from __future__ import annotations
 
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -45,16 +46,17 @@ def test_every_entry_names_the_milestone_that_retires_it() -> None:
         assert entry.affects, f"{entry.ident} covers no case"
 
 
-def test_every_entry_covers_a_case_that_exists() -> None:
+def test_every_pattern_covers_a_case_that_exists() -> None:
     if not probe_cases():
         pytest.skip("no probes yet")
     known = identifiers()
     for entry in load_pending().entries:
-        assert any(entry.matches(ident) for ident in known), (
-            f"pending entry {entry.ident!r} matches no case; its patterns are "
-            f"{list(entry.affects)}. Either the case was renamed, or the entry "
-            "outlived it and should be removed."
-        )
+        for pattern in entry.affects:
+            assert any(fnmatch(ident, pattern) for ident in known), (
+                f"pending entry {entry.ident!r} has a pattern that matches "
+                f"no case, {pattern!r}. Either the case was renamed, or the "
+                "pattern outlived it and should be removed."
+            )
 
 
 def test_no_case_is_in_both() -> None:

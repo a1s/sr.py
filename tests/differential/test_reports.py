@@ -23,7 +23,6 @@ no dump to compare, and is skipped, since its printout test says why.
 from __future__ import annotations
 
 import difflib
-import re
 from pathlib import Path
 
 import pytest
@@ -33,24 +32,6 @@ from tests.differential.engines import Engine
 from tests.differential.register import Register
 from tests.differential.runs import Outcome, run_local, run_reference
 from tests.differential.test_corpus import expected, unbuilt
-
-# The format the reference writes on an image mark's line of the dump,
-# right after the box, which it reads from the mark's `type`: a field
-# doc/printout.md#image has no longer, and a printout of this engine's
-# does not carry, so the reference writes it empty.
-IMAGE_TYPE = re.compile(r"^( *image  box \S+ \S+)  [a-z]*(?=  )", re.MULTILINE)
-
-
-def without_image_types(dump: str) -> str:
-    """Return a dump with the reference's image format column dropped.
-
-    The one column the comparison does not hold the reference to,
-    for the reason :func:`tests.differential.test_corpus.without_image_types`
-    drops the field from its printout: `image-type-removed` registers it,
-    and comparing it would leave every case with an image differing.
-
-    """
-    return IMAGE_TYPE.sub(r"\1", dump)
 
 
 @pytest.mark.differential
@@ -174,7 +155,7 @@ def output_differences(theirs: bytes, ours: bytes) -> list[str]:
         ours: What this engine wrote.
 
     """
-    left = without_image_types(theirs.decode("utf-8", "replace"))
+    left = theirs.decode("utf-8", "replace")
     right = ours.decode("utf-8", "replace")
     if left == right:
         return []
