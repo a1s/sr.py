@@ -1,0 +1,40 @@
+// probes/pagination/first-record-carried.kdl -- a page the first record's group title leaves reads the first record.
+//
+// The report's title fills most of page 1, so the group title that opens
+// the first run does not fit there and moves to page 2 with nothing of the
+// first record placed.  doc/layout.md#what-a-header-or-footer-sees builds
+// such an eject's footer against the context from before the record entered
+// the loop, and doc/layout.md#before-the-first-record has that context
+// read the first record ahead.  So page 1's footer, and its `FINAL.THIS`,
+// name Alpha with `ITEM_NUMBER` 1, while the group's own names still read
+// the run that has not begun.
+//
+// Each field reads `name` through `THIS`, so that a reference
+// that leaves `THIS` as `None` there still builds and says so.
+
+report name="pagination/first-record-carried" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  records {
+    member "name" type="string"
+  }
+  layout width=200 height=80 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    title height=50 {
+      field expr="'title %s it %d' % (THIS.name if THIS != None else None, ITEM_NUMBER)" left=0 top=0 height=6
+    }
+    header height=8 {
+      field expr="'header pn %d %s it %d' % (PAGE_NUMBER, THIS.name if THIS != None else None, ITEM_NUMBER)" left=0 top=0 height=6
+    }
+    footer height=8 {
+      field expr="'footer pn %d %s it %d g_C %d final %s' % (PAGE_NUMBER, THIS.name if THIS != None else None, ITEM_NUMBER, g_COUNT, FINAL.THIS.name if FINAL.THIS != None else None)" evaltime="page" left=0 top=0 height=6
+    }
+    group "g" expr="name" {
+      title height=8 {
+        field expr="'group %s' % name" left=0 top=0 height=6
+      }
+      detail height=8 {
+        field expr="'row %s it %d' % (name, ITEM_NUMBER)" left=0 top=0 height=6
+      }
+    }
+  }
+}

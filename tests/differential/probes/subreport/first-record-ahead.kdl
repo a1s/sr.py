@@ -1,0 +1,51 @@
+// probes/subreport/first-record-ahead.kdl -- a subreport's title and headers read its own first record ahead.
+//
+// Each invocation is a report of its own, with its own record loop, so
+// doc/layout.md#before-the-first-record applies to it as it does to the
+// host: until the child's first record enters the child's loop, `THIS`
+// is that record.  The child with pages of its own prints it in its page
+// header and its title, on every page it builds, and the inline child
+// prints it in its title, in the host's frame.
+//
+// Each field reads `name` through `THIS`, so that a reference
+// that leaves `THIS` as `None` there still builds and says so.
+
+report name="subreport/first-record-ahead" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  records {
+    member "name" type="string"
+  }
+  layout width=200 height=60 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    embedded "lines" {
+      records {
+        member "name" type="string"
+      }
+      title height=8 {
+        field expr="'inline title %s it %d' % (THIS.name if THIS != None else None, ITEM_NUMBER)" left=0 top=0 height=6
+      }
+      detail height=8 {
+        field expr="'inline %s' % name" left=10 top=0 height=6
+      }
+    }
+    embedded "child" {
+      records {
+        member "name" type="string"
+      }
+      header height=8 {
+        field expr="'child header %s it %d' % (THIS.name if THIS != None else None, ITEM_NUMBER)" left=0 top=0 height=6
+      }
+      title height=8 {
+        field expr="'child title %s it %d' % (THIS.name if THIS != None else None, ITEM_NUMBER)" left=0 top=0 height=6
+      }
+      detail height=8 {
+        field expr="'child %s' % name" left=10 top=0 height=6
+      }
+    }
+    detail height=8 {
+      field expr="'host %s' % name" left=0 top=0 height=6
+      subreport embedded="lines" seq=1 inline=#true data="[THIS]"
+      subreport embedded="child" seq=2 data="[THIS]"
+    }
+  }
+}

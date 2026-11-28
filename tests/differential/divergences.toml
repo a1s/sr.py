@@ -85,6 +85,9 @@
 # every pattern has to match one, not just every entry.  Every other
 # entry still differs as it says it does.
 #
+# After `v0.2.0` came one decision about the start of the report,
+# `first-record-ahead`.
+#
 # The milestone numbers:
 #   M0: Scaffold and oracle
 #   M1: Close the specification gaps
@@ -1141,12 +1144,52 @@ order, one data item each.  The reference leaves both out of a report \
 with no groups in NDJSON and writes them as empty maps in CBOR, so its \
 two encodings of one document disagree about which fields the header \
 has.  The reference is the side that changes.  The CBOR comparison \
-drops an empty one before holding the reference to this engine, for \
-the reason it drops an image mark's `type`: every case without a group \
-would differ, and whatever else differs in it would be buried.  So the \
+drops an empty one before holding the reference to this engine, since \
+every case without a group would differ otherwise, and whatever else \
+differs in it would be buried.  So the \
 case that keeps this visible is the one command line that writes a CBOR \
 file and compares it whole.\
 """
 ticket = "M15: the CBOR encoding, printout.md#cbor; filed against the Go engine"
 since = "2026-10-31"
 affects = ["cli/format/over-a-known-extension"]
+
+[[divergence]]
+id = "first-record-ahead"
+summary = "what is built before the first record enters the loop reads that record as THIS here; the reference reads None there"
+reason = """\
+doc/layout.md said that `THIS` is `None` before the first record, on \
+a page filled by a tall `title` or in a report with no data, so the first \
+page's header was the one header that could not name the record its page \
+opens with, and a guarded one printed nothing there.  Templates converted \
+from PythonReports, which reads the first record ahead, broke on it.  \
+doc/layout.md#before-the-first-record now reads the first record ahead: \
+until it enters the record loop, `THIS` is that record and `ITEM_NUMBER` \
+is 1, in the title, in the headers and footers built then, in an \
+`iter="report"` variable's fold, and in the footers of an eject that the \
+first record's bands cause before any of them is placed.  A subreport \
+reads its own first record ahead the same way.  `THIS` is `None` only in \
+a report with no records, and a warning raised before the loop still \
+carries no `record`.  The first three cases ask the question; the rest \
+print `THIS` or `ITEM_NUMBER` in a header or a title built before the \
+loop.  Five cases that entries above cover, and name first, show it as \
+well: `probe/pagination/footer-at-a-break`, \
+`probe/pagination/group-title-moves`, `probe/subreport/inline-before`, \
+`probe/subreport/ownpageno`, and `probe/subreport/pages-at-a-break`.  \
+When one of those entries retires, its case moves here.  It is a decision \
+rather than a defect, and the reference is the side that changes.\
+"""
+ticket = "0.3.0: the first record read ahead, layout.md#before-the-first-record"
+since = "2026-11-28"
+affects = [
+    "probe/pagination/first-record-ahead",
+    "probe/pagination/first-record-carried",
+    "probe/subreport/first-record-ahead",
+    "probe/deferred/scopes",
+    "probe/pagination/columns",
+    "probe/pagination/fill",
+    "probe/subreport/at-a-break",
+    "probe/subreport/inline",
+    "probe/subreport/inline-eject",
+    "probe/subreport/pages",
+]

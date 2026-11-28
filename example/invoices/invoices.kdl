@@ -180,11 +180,12 @@ report name="Invoice register" \
       style font="small"
       line width=0.5 left=0 right=0 top=0 height=0
       // A footer is built against the outgoing context, so `region` is the last
-      // record's. The guard covers a page that carries no record at all -- a
-      // first page filled by the title -- where THIS is None.
+      // record's, and on a first page filled by the title it is the first
+      // record's, read ahead. The guard covers a register with no invoices
+      // at all, where THIS is None.
       field expr="region" printwhen="THIS != None" top="1mm" width="60mm"
-      // The same page carries no record for the counters either, and `sum`
-      // of nothing is None rather than 0, so both need the guard.
+      // A page the title fills has counted no record, though, and `sum`
+      // of nothing is None rather than 0, so both counters need the guard.
       field expr="'%d of %d invoices shown' % (printed or 0, considered or 0)" \
             align="right" right=0 top="1mm" width="60mm"
     }

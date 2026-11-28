@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Read the first record ahead at the beginning before the record loop starts.
+
 ## [0.2.0] - 2026-10-31
 
 - Support for building reports from a sequence of records.

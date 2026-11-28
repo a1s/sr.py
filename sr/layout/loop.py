@@ -10,7 +10,10 @@ title
 summary
 ```
 
-and doc/layout.md#the-record-loop is what happens per record:
+and doc/layout.md#the-record-loop is what happens per record.
+Everything built before the first record enters it reads that record
+ahead, as doc/layout.md#before-the-first-record has it: the context
+holds it apart, and ``THIS`` reads it until there is a current record.
 
 1. ``THIS`` and ``ITEM_NUMBER`` advance, and every group's key is
    evaluated against the new record, outermost first.  The outermost
@@ -714,6 +717,7 @@ class Builder:
         self.measurer = self.template.measurer
         self.context = Context(
             parameters=dict(parameters),
+            ahead=self.records[0] if self.records else None,
             data_count=len(self.records),
             build_time=build.built,
             file=self.file,

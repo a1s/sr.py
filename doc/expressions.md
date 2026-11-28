@@ -97,8 +97,8 @@ Nested objects come from nested JSON and are declared
 
 | Name | Type | Meaning |
 |---|---|---|
-| `THIS` | record | The current data record. |
-| `ITEM_NUMBER` | int | 1-based index of the current record in the data sequence. Differs from `REPORT_COUNT` when details are suppressed by `printwhen`. |
+| `THIS` | record | The current data record. Before the record loop reaches one, the first record, [read ahead](layout.md#before-the-first-record); `None` in a report with no records. |
+| `ITEM_NUMBER` | int | 1-based index of the current record in the data sequence, so 1 before the record loop reaches one, and 0 in a report with no records. Differs from `REPORT_COUNT` when details are suppressed by `printwhen`. |
 | `DATA_COUNT` | int | Total number of records. |
 | `REPORT_COUNT` | int | Detail sections printed since the start of the report. |
 | `PAGE_COUNT` | int | Detail sections printed since the start of the page. |
@@ -195,7 +195,8 @@ for any of them:
 The record a page ends at is `THIS` as that page's footer sees it: the last
 that entered the record loop, which is the record whose band did not fit
 where a band moved to the next page, and the last of the runs that ended
-where the page ends at a group break. See
+where the page ends at a group break. On a page that ends before any record
+has entered the loop, it is the first record, read ahead. See
 [what a header or footer sees](layout.md#what-a-header-or-footer-sees).
 
 `FINAL` holds only names whose value changes as the report is built: the predefined
@@ -846,7 +847,7 @@ distinguishable from no total at all.
 
 The guard is not an edge case. A page header and footer are
 [measured when the frame begins](layout.md#headerfooter-reservation),
-which on the first page is before any record has been consumed, so
+which on the first page is before any record has been folded in, so
 a footer that prints a running total reaches an empty accumulator
 every time. Both reference templates need it.
 
@@ -899,7 +900,8 @@ when it does.
 
 Within one record, the order is:
 
-1. `THIS` and `ITEM_NUMBER` advance to the new record.
+1. `THIS` and `ITEM_NUMBER` advance to the new record, which for the first
+   record they [hold already](layout.md#before-the-first-record).
 2. Group expressions are evaluated outermost-first; the first that changed
    determines the break level, and all groups nested inside it also break.
 3. For each breaking group, innermost-first: its `summary` prints, using
@@ -922,7 +924,8 @@ iteration with it in the same way; see [rollback](layout.md#rollback).
 ### The report boundary
 
 `iter="report"` fires once, before the `title` band is built, so a report-scoped
-value seeded by `init` is available to the title.
+value seeded by `init` is available to the title. Its `expr` reads the first
+record [ahead](layout.md#before-the-first-record), as the title does.
 
 At the other end the order is: the last record's detail is committed, every
 remaining group summary is built innermost-first, the report's `summary` band
@@ -985,6 +988,11 @@ def _e(amount, qty, rate):
 Per evaluation the engine calls it with just the values that expression needs, so
 cost does not scale with the number of columns in the data. Throughput is roughly
 0.26 µs per evaluation on one core.
+
+Every one of those values is looked up before the call, so `and`, `or`, and
+`if` cannot keep a name from being looked up: a guard for a record field
+that may be missing reads the field through `THIS`, as
+[before the first record](layout.md#before-the-first-record) shows.
 
 Starlark resolves names at compile time, so every name an expression can reference
 must be known before compilation. That is what the

@@ -1,0 +1,29 @@
+// probes/pagination/first-record-none.kdl -- with no records there is nothing to read ahead.
+//
+// doc/layout.md#before-the-first-record: in a report with no records
+// `THIS` is `None` throughout and `ITEM_NUMBER` is 0, in the title,
+// the header, and the footer alike.  This is the one case a band that
+// names a record field has to guard for, and the guard here reads
+// the field through `THIS`, as that section shows.
+
+report name="pagination/first-record-none" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  records {
+    member "name" type="string"
+  }
+  layout width=200 height=80 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    title height=8 {
+      field expr="'title %s it %d' % (THIS.name if THIS != None else '-', ITEM_NUMBER)" left=0 top=0 height=6
+    }
+    header height=8 {
+      field expr="'header %s it %d' % (THIS.name if THIS != None else '-', ITEM_NUMBER)" left=0 top=0 height=6
+    }
+    footer height=8 {
+      field expr="'footer %s it %d' % (THIS.name if THIS != None else '-', ITEM_NUMBER)" left=0 top=0 height=6
+    }
+    detail height=8 {
+      field expr="'row %s' % name" left=0 top=0 height=6
+    }
+  }
+}

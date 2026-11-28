@@ -402,7 +402,9 @@ the page. The two measurements can disagree, since the footer is built when
 the column ends and a `printwhen` or a stretch field may answer differently
 by then. Where they do, the reservation is what the frame was inset by
 and the second measurement is what is drawn. On the first page the
-reservation is measured before any record has been read.
+reservation is measured before the first record has entered the record
+loop, so it reads that record [ahead](#before-the-first-record), and
+nothing of it has been counted or folded yet.
 
 A footer is placed flush against the frame's reserved bottom band — including
 a column footer. For content that should follow immediately below the last band,
@@ -411,11 +413,11 @@ use a group `summary`.
 **Flush means the frame's bottom edge, not the reservation's.** The two are
 the same place whenever the two measurements agree, and where they do not,
 this is what keeps the band on the page: a footer guarded by
-`printwhen="THIS != None"` -- the guard [below](#what-a-header-or-footer-sees)
-recommends -- prints nothing at reservation, because there is no record yet,
-and reserves nothing; at the end of the page it prints, and its bottom edge
-is the frame's. A footer that measured taller than its reservation therefore
-grows upward, into the content, rather than off the paper.
+`printwhen="PAGE_COUNT > 0"` prints nothing at reservation, because no row
+is on the page yet, and reserves nothing; at the end of the page it prints,
+and its bottom edge is the frame's. A footer that measured taller than
+its reservation therefore grows upward, into the content, rather than
+off the paper.
 
 Deferred values inside a header or footer are sized from their placeholder
 content; see [deferred evaluation](#deferred-evaluation).
@@ -453,7 +455,8 @@ and a page header the page it opens.
 In both, the names resolve as they do anywhere else. Specifically:
 
 - `THIS` is the last record that entered the [record loop](#the-record-loop),
-  and the record field names read from it.
+  and the record field names read from it. Before the first has entered it,
+  `THIS` is that first record, [read ahead](#before-the-first-record).
 - Counters hold their current values: end-of-page values in a page footer,
   and the reset values in the next page's header.
 - Variables hold their accumulated values. In a footer that is before the reset
@@ -484,13 +487,36 @@ one, an eject is built as any other, and a group of the break that has not
 opened yet is [between its runs](expressions.md#between-a-groups-runs) in
 its footers.
 
-Before the first record — on a page filled by a tall `title`, or in a report with
-no data at all — `THIS` is `None` and reading a record field from it is an error.
-A header or footer that names a record field must therefore guard for it:
+#### Before the first record
+
+Until the first record enters the record loop, the report reads it ahead:
+`THIS` is the first record and `ITEM_NUMBER` is 1. That covers everything
+built before the loop: the report's `title`, the header and the footer
+reservation of every page and column opened then, the footer of a page
+the `title` fills, the fold of an `iter="report"` variable, and the
+deferred values those bands register. It also covers the footers of an
+eject that the first record's bands cause before any of them is placed,
+which are built against the context from before that record entered the
+loop. So a header on the first page names the record its page opens with,
+as every later page's header does.
+
+Only those two names read ahead. No counter has counted the record,
+no variable has folded it but one that `iter="report"` folds at the start,
+and a warning raised before the loop carries no `record`, since no record
+produced it.
+
+In a report with no records `THIS` is `None` throughout, `ITEM_NUMBER`
+is 0, and reading a record field is an error. A band that names one
+and may be built over no data guards for that:
 
 ```kdl
 field expr="region" printwhen="THIS != None"
 ```
+
+The guard is a `printwhen`, or a test that reads the field through `THIS`:
+`THIS.region if THIS != None else ''`. A test beside the bare name does not
+work, because every name an expression uses is bound before it runs, so
+`THIS != None and region` fails on `region` before `and` is reached.
 
 ### `swapheader` and `swapfooter`
 
@@ -1386,14 +1412,16 @@ on one run and to a page on the next.
 
 For each record, in this order:
 
-1. `THIS` and `ITEM_NUMBER` advance.
+1. `THIS` and `ITEM_NUMBER` advance. For the first record that
+   changes nothing a band reads, since they have read it
+   [ahead](#before-the-first-record).
 2. Evaluate every group's `expr`, outermost first. The outermost that changed
    determines the break level; every group nested inside it breaks too.
-3. For each breaking group, **innermost first**: place its `summary`, built against
-   the **previous** record's context, so a group summary can print its own total.
-   The previous record's context is the whole of it: `THIS` and `ITEM_NUMBER`
-   are the previous record's while the summaries are placed, including in
-   the footers and headers of any eject a summary causes.
+3. For each breaking group, **innermost first**: place its `summary`,
+   built against the **previous** record's context, so a group summary
+   can print its own total. The previous record's context is the whole of it:
+   `THIS` and `ITEM_NUMBER` are the previous record's while the summaries are
+   placed, including in the footers and headers of any eject a summary causes.
 4. Reset variables whose scope just ended, and every breaking group's
    `_COUNT` to 0 and its `_PAGE_NUMBER` to 1. Each breaking group's new
    run begins here, and is **opening** until a band of it is placed.
