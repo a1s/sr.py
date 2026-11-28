@@ -49,7 +49,7 @@
 # one about the dump,
 # `outline-name-quoted`, and three defects: `help-arguments`
 # and `subreport-fonts-listed` in the reference, and
-# `load-diagnostic-spelling` on both sides.  Six entries above
+# `load-diagnostic-spelling` on both sides.  Five entries above
 # cover a report or a command line as well as a printout, and nine
 # cover one and no printout.
 #
@@ -80,8 +80,10 @@
 # printout, in NDJSON or CBOR, nor its column from the reference's dump.
 # What the entry still covered, the check's warnings about `type`,
 # differs only as every load diagnostic does, and moved to
-# `load-diagnostic-spelling`.  Every other entry still differs as
-# it says it does.
+# `load-diagnostic-spelling`.  `strings-are-codepoints` lost a pattern,
+# `probe/expressions/strings-*`, that matched no case, and from then on
+# every pattern has to match one, not just every entry.  Every other
+# entry still differs as it says it does.
 #
 # The milestone numbers:
 #   M0: Scaffold and oracle
