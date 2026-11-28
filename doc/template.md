@@ -1882,7 +1882,7 @@ exists, and a walk that followed one would not come back.
 **A lookup relaxes the style, never the family.** A `font` node declaring
 a style the family has not got is not a miss. The table is tried for the
 declared style, and then for a style with less in it, stopping at the first
-face found:
+face found that opens:
 
 1. the declared boldness and slant,
 2. the declared boldness, upright,
@@ -1942,17 +1942,20 @@ No rule here recovers a weight the format cannot express: `bold` is a boolean,
 so a family offering `Semibold`, `Bold` and `Black` is matched on the bit,
 not on which of them is *most* bold.
 
-**Two faces can claim one key.** The first found wins, scanning the sources in the
-order tabulated above and files within a directory in Unicode order by name. The
-loser is recorded as an enumeration diagnostic. This is not rare — a font installed
-in two directories, or an ornament face declaring its parent's family, will do it.
+**Two faces can claim one key.** The first found wins, scanning the sources
+in the order tabulated above and files within a directory in Unicode order
+by name. The loser is recorded as an enumeration diagnostic, and is used
+only where the first will not open. This is not rare — a font installed
+in two directories, or an ornament face declaring its parent's family,
+will do it.
 
 **Nothing is dropped silently.** A file the engine cannot use is one of two cases:
 
 - A format it does not support — Type 1, Multiple Master, a datafork font,
   a bitmap face — is **classified and skipped**, recorded as an enumeration
   diagnostic.
-- A file that presents itself as sfnt and then fails to parse is a **warning**.
+- A file that presents itself as sfnt and then fails to parse is a **warning**,
+  from the enumeration or from a build that opens the face.
 
 One unsupported format is not visible in the first bytes: a [bitmap-only
 sfnt](#font), which is an ordinary sfnt carrying `bhed` where a face
@@ -1966,9 +1969,9 @@ Neither is decided from the filename extension. Filtering on `.ttf`/`.ttc`/`.otf
 would satisfy this rule by accident while hiding real faces, which is the defect
 it exists to prevent.
 
-**The table may be kept between builds.** Building it parses every face
-the machine has, which takes seconds, and its answer changes only when a font
-file does. A process that builds one report after another may keep the table
+**The table may be kept between builds.** Building it reads every face
+the machine has, and its answer changes only when a font file does.
+A process that builds one report after another may keep the table
 and enumerate once, provided what it hands out is the table enumeration would
 build now.
 

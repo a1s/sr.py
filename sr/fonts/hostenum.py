@@ -61,25 +61,28 @@ The rest belong to one face and are in :mod:`sr.fonts.face`.
   not read is classified and skipped; a file that claims to be an sfnt
   and then fails to parse is a warning.  Both are enumeration diagnostics,
   which doc/template.md keeps out of the printout's warning list because
-  they describe the machine rather than the document.
+  they describe the machine rather than the document.  "Parse" here is
+  the names and the style bits, which are all a lookup matches on.
+  A face damaged past them is in the table, and the build that opens it
+  refuses it and records why: see :func:`add_face`.
 
 A directory that does not exist is not an error and leaves no diagnostic.
 A stock macOS has three files that can never be parsed and cannot be
 removed, which is the reason these are reported by `s-reports validate`
 and by the library's diagnostic hook rather than attached to every printout.
 
-**The table is kept for the life of the process.**  Building it parses
-every face the machine has, which is about three seconds on a stock
-Windows and nearly all of it character maps, and a library caller
-building one report after another would pay that on every one.
-:func:`host_catalog` keeps the last table it built.  Before handing it
-out again it compares two stamps: the one the enumeration took of each
-file just before reading it, and one taken now.  A stamp is every file
-the sources offer, in the order they offer it, with four numbers `stat`
-gives and the spelling a diagnostic would give its name.  A file that
-was there and would not read is opened again as well, since nothing
-in a stamp moves when a lock is released or a permission granted.
-Any difference, and the sources are enumerated again from the start.
+**The table is kept for the life of the process.**  Building it opens
+every font file the machine has and reads a few kilobytes of each,
+which is about a third of a second on a Windows with a thousand
+of them, and a library caller building one report after another
+would pay that on every one.  :func:`host_catalog` keeps the last table
+it built.  Before handing it out again it compares two stamps: the one
+the enumeration took of each file just before reading it, and one taken now.
+A stamp is every file the sources offer, in the order they offer it,
+with four numbers `stat` gives and the spelling a diagnostic would give
+its name.  A file that was there and would not read is opened again as well,
+since nothing in a stamp moves when a lock is released or a permission
+granted.  Any difference, and the sources are enumerated again from the start.
 
 That is a walk and a `stat` per file, about two hundredths of a second
 here, and it is not a proof.  What it misses is listed under
@@ -101,12 +104,14 @@ from pathlib import Path
 
 from sr.errors import FontError
 from sr.fonts.face import (
+    Bounded,
     Origin,
     UnsupportedFont,
-    build,
+    cannot_read,
+    describe,
     faces_in,
     near,
-    read_bytes,
+    reading,
     sniff,
 )
 
@@ -254,18 +259,26 @@ class Catalog:
 
     Attributes:
         entries: One face per family-and-style key, the first found.
+        shadowed: The faces that lost a key to the entry, by key,
+            in the order found.  A lookup falls back on them where
+            the entry will not open.
         diagnostics: What was skipped, what would not parse,
             and which faces lost a key to another.  About the machine,
             not the document, so these do not become printout warnings.
         files: Every readable font file found, by lowercased base name.
             The substitute step looks a filename up here rather than
             walking the directories again.
+        refusals: Faces a build found would not open, with why,
+            as :meth:`refuse` records them.  Not enumeration's own,
+            so not compared when two tables are.
 
     """
 
     entries: dict[Key, Entry] = field(default_factory=dict)
+    shadowed: dict[Key, list[Entry]] = field(default_factory=dict)
     diagnostics: list[str] = field(default_factory=list)
     files: dict[str, Path] = field(default_factory=dict)
+    refusals: dict[Origin, str] = field(default_factory=dict, compare=False)
 
     def lookup(self, family: str, bold: bool, italic: bool) -> Entry | None:
         """Return the face a family and style name, or ``None`` for a miss.
@@ -284,12 +297,36 @@ class Catalog:
             italic: Whether it declared italic.
 
         """
+        return next(self.candidates(family, bold, italic), None)
+
+    def candidates(
+        self,
+        family: str,
+        bold: bool,
+        italic: bool,
+    ) -> Iterator[Entry]:
+        """Yield the faces a lookup may answer with, best first.
+
+        The first is :meth:`lookup`'s answer.  Each style's entry
+        is followed by the faces it shadowed, and then comes the
+        next style the lookup relaxes to.  The rest are for a build
+        that finds the first face will not open: the table holds faces
+        that were described and never opened, and one damaged past its names
+        is refused only when it is.
+
+        Args:
+            family: The typeface the template named.
+            bold: Whether the `font` node declared bold.
+            italic: Whether it declared italic.
+
+        """
         name = family.casefold()
         for weight, slant in relaxations(bold, italic):
-            entry = self.entries.get((name, weight, slant))
+            key = (name, weight, slant)
+            entry = self.entries.get(key)
             if entry is not None:
-                return entry
-        return None
+                yield entry
+                yield from self.shadowed.get(key, ())
 
     def families(self) -> tuple[str, ...]:
         """Return every family in the table, once each, in Unicode order."""
@@ -306,11 +343,30 @@ class Catalog:
         if held is None:
             self.entries[entry.key] = entry
             return
+        self.shadowed.setdefault(entry.key, []).append(entry)
         style = style_words(entry.bold, entry.italic)
         self.diagnostics.append(
             f"{entry.origin} claims {entry.family.casefold()} {style}, "
-            f"which {held.origin} already holds; the first is used"
+            f"which {held.origin} already holds; the first is used "
+            "where it opens"
         )
+
+    def refuse(self, origin: Origin, reason: str) -> None:
+        """Record that a face in the table will not open, and why.
+
+        The one change made to a kept table after it is built.
+        A build that finds a face will not open enumerates again to be
+        sure, and records a face that still will not open here, so that
+        the builds after it pass the face over without that enumeration.
+        Only a face refused for its contents is recorded, never a file
+        that would not read.
+
+        Args:
+            origin: The face.
+            reason: The refusal, as the build's diagnostic spells it.
+
+        """
+        self.refusals[origin] = reason
 
 
 def relaxations(bold: bool, italic: bool) -> tuple[tuple[bool, bool], ...]:
@@ -678,17 +734,12 @@ def read_file(catalog: Catalog, path: Path) -> bool:
     if kind is None:
         catalog.diagnostics.append(f"{near(path).as_posix()}: {description}; skipped")
         return True
-    try:
-        data = read_bytes(path)
-    except FontError as refused:
-        catalog.diagnostics.append(str(refused))
-        return False
     origin = Origin(path=path)
     try:
-        count = faces_in(data)
+        count = faces_in(head)
     except FontError as refused:
         # `faces_in` is handed bytes and has no file to name, unlike
-        # :func:`sr.fonts.face.read_bytes` above and :func:`build` below,
+        # :func:`sr.fonts.face.reading` and :func:`describe` below,
         # which name their own.  A damaged collection header would
         # otherwise be the one line of an enumeration report that does
         # not say which file it is about.
@@ -700,13 +751,22 @@ def read_file(catalog: Catalog, path: Path) -> bool:
         # silently, so it says so here instead.
         catalog.diagnostics.append(f"{origin}: the font collection holds no faces")
         return True
+    try:
+        with reading(path) as stream:
+            for index in range(count):
+                add_face(catalog, stream, Origin(path=path, index=index))
+    except FontError as refused:
+        # Only the file's own failures arrive here, since `add_face` files
+        # every refusal of a face.  A read that fails part way through
+        # a collection keeps the faces read before it, and the file is
+        # tried again, as any file that would not read is.
+        catalog.diagnostics.append(str(refused))
+        return False
     catalog.files.setdefault(path.name.casefold(), path)
-    for index in range(count):
-        add_face(catalog, data, Origin(path=path, index=index))
     return True
 
 
-def add_face(catalog: Catalog, data: bytes, origin: Origin) -> None:
+def add_face(catalog: Catalog, stream: Bounded, origin: Origin) -> None:
     """Add one face of one file to the table, or say why it was not.
 
     A file that presents itself as sfnt and then will not parse is
@@ -717,24 +777,36 @@ def add_face(catalog: Catalog, data: bytes, origin: Origin) -> None:
     bytes gave away, because a reader sorts on the wording and not on
     which function produced it.
 
+    Only what the table is keyed on is read: the names and the style
+    bits, through :func:`sr.fonts.face.describe`.  The character map
+    and the advances are read when a build opens the face, so a face
+    damaged only there is in the table, and the build that asks for it
+    refuses it and records why.  Decoding every face's character map
+    here was nearly all of what enumerating took, and of the file only
+    the table directory and the tables decoded are read.
+
     Args:
         catalog: The table being built.
-        data: The whole file.
+        stream: The whole file, open for reading.
         origin: Which face of it.
+
+    Raises:
+        OSError: A read from the file failed, which is the file's
+            to report rather than this face's.
 
     """
     try:
-        face = build(data, origin)
+        found = describe(stream, origin)
     except UnsupportedFont as refused:
         catalog.diagnostics.append(f"{refused}; skipped")
         return
     except FontError as refused:
         catalog.diagnostics.append(str(refused))
         return
-    if not face.family:
+    if not found.family:
         catalog.diagnostics.append(f"{origin}: no family name; skipped")
         return
-    catalog.admit(Entry(face.family, face.bold, face.italic, origin))
+    catalog.admit(Entry(found.family, found.bold, found.italic, origin))
 
 
 def dangling(path: Path) -> bool:
@@ -790,9 +862,7 @@ def peek(path: Path, count: int) -> bytes | None:
             ) from None
         return None
     except OSError as refused:
-        raise FontError(
-            f"cannot read {near(path).as_posix()}: {refused.strerror or refused}"
-        ) from None
+        raise cannot_read(path, refused) from None
 
 
 # -- keeping the table ------------------------------------------------
@@ -863,8 +933,8 @@ class Keeper:
                 # The stamp was taken before the lock, and a build that
                 # held the lock meanwhile may have enumerated a change this
                 # stamp predates.  Stamped again, it is compared with that
-                # build's table rather than replacing it with another three
-                # seconds' work that would find the same.
+                # build's table rather than replacing it with another
+                # enumeration that would find the same.
                 if held is None or not held.fits(sources, stamp_of(sources)):
                     held = self.held = enumerated(sources)
             return held.catalog
@@ -901,8 +971,9 @@ def host_catalog(sources: tuple[Source, ...]) -> Catalog:
     the kept table was built, or a file that would not read then reads now.
 
     What comes back is the kept table itself, shared with every build
-    that takes it, and is not to be changed.  A build with something
-    of its own to say about the machine keeps it beside the table:
+    that takes it, and is not to be changed except through
+    :meth:`Catalog.refuse`.  A build with something of its own
+    to say about the machine keeps it beside the table:
     :class:`sr.fonts.resolve.Resolver` does.
 
     Args:

@@ -25,6 +25,7 @@ from __future__ import annotations
 from sr.fonts.face import (
     Face,
     Origin,
+    UnreadableFont,
     UnsupportedFont,
     faces_in,
     open_bytes,
@@ -62,6 +63,7 @@ __all__ = [
     "Resolution",
     "Resolver",
     "Source",
+    "UnreadableFont",
     "UnsupportedFont",
     "Wrapped",
     "aliases_for",

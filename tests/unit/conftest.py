@@ -89,6 +89,25 @@ def bitmap_sfnt(bitmap_sfnt_bytes: bytes, tmp_path: Path) -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def unmapped_bytes() -> bytes:
+    """Return Go Bold with no character map this engine reads.
+
+    Its one `cmap` subtable is moved to the Macintosh Roman encoding,
+    which :data:`sr.fonts.face.CMAP_PREFERENCE` does not list.
+    The names and style bits are untouched, so the host enumeration lists
+    the face as Go bold, and it is refused only when a build opens it.
+
+    """
+    font = TTFont(BOLD)
+    keep = font["cmap"].tables[0]
+    keep.platformID, keep.platEncID = 1, 0
+    font["cmap"].tables = [keep]
+    buffer = io.BytesIO()
+    font.save(buffer)
+    return buffer.getvalue()
+
+
 @pytest.fixture
 def font_directory(
     tmp_path: Path, collection_bytes: bytes, bitmap_sfnt_bytes: bytes

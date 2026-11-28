@@ -34,17 +34,29 @@ which is glyph 0.  doc/layout.md#text-metrics makes that a measurement
 rule rather than a fallback: text keeps its metrics so that nothing
 shifts, and the missing character is reported as a warning instead.
 
+A face is read one of two ways.  :func:`build` reads every table
+that measures, and is how a face is opened to set text in.
+:func:`describe` reads the names and the style bits and nothing else,
+and is how the host enumeration reads the faces it only lists.
+Decoding the character map was nearly all of what a scan of the host
+cost, and a scan reads every face on the machine to use a handful.
+For the same reason :func:`describe` reads from an open file rather
+than from its bytes: of a font file, it needs the table directory
+and two tables, which come to a few kilobytes.
+
 """
 
 from __future__ import annotations
 
 import io
 import logging
+import os
 import struct
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from fontTools.ttLib import TTFont
 
@@ -63,14 +75,19 @@ __all__ = [
     "LATIN1",
     "REQUIRED_TABLES",
     "SFNT_FORMATS",
+    "Bounded",
+    "Description",
     "Face",
     "Origin",
+    "UnreadableFont",
     "UnsupportedFont",
+    "describe",
     "faces_in",
     "near",
     "open_bytes",
     "open_face",
     "read_faces",
+    "reading",
     "sniff",
 ]
 
@@ -86,6 +103,17 @@ class UnsupportedFont(FontError):
     every other unsupported format :func:`sniff` says so from the first
     bytes.  :data:`BITMAP_SFNT` cannot be told that way, so it says so
     by its class instead.
+
+    """
+
+
+class UnreadableFont(FontError):
+    """A font file that would not open or read, as opposed to a broken one.
+
+    A state of the machine that may pass: a file held open
+    without sharing, or a share that dropped out.
+    Nothing in a stamp moves when it does, so a refusal of this kind
+    is never kept past the build that met it.
 
     """
 
@@ -368,15 +396,104 @@ def read_bytes(path: Path) -> bytes:
         path: The file.
 
     Raises:
-        FontError: The file could not be read.
+        UnreadableFont: The file could not be read.
 
     """
     try:
         return path.read_bytes()
     except OSError as refused:
-        raise FontError(
-            f"cannot read {near(path).as_posix()}: {refused.strerror or refused}"
-        ) from None
+        raise cannot_read(path, refused) from None
+
+
+def cannot_read(path: Path, refused: OSError) -> UnreadableFont:
+    """Return the refusal for a file that would not open or read.
+
+    Args:
+        path: The file.
+        refused: What the operating system said.
+
+    """
+    reason = refused.strerror or refused
+    return UnreadableFont(f"cannot read {near(path).as_posix()}: {reason}")
+
+
+class Bounded:
+    """A font file open for reading, whose reads stop at its end.
+
+    The font library reads a table by asking for as many bytes
+    as the table directory says the table holds.  A file object
+    makes a buffer of the size asked for before it reads, so
+    a damaged length is up to four gigabytes allocated for nothing.
+    ``BytesIO`` answers with what it has, and this answers the same way,
+    by asking the file for no more than is left in it.
+
+    Attributes:
+        stream: The open file.
+        end: Its size when it was opened.
+
+    """
+
+    def __init__(self, stream: BinaryIO, end: int) -> None:
+        """Wrap an open file.
+
+        Args:
+            stream: The file, open for reading in binary.
+            end: Its size, which no read goes past.
+
+        """
+        self.stream = stream
+        self.end = end
+
+    def read(self, size: int = -1) -> bytes:
+        """Return up to ``size`` bytes, and never more than the file has left.
+
+        Args:
+            size: How many to read; all that is left where negative.
+
+        """
+        left = max(self.end - self.stream.tell(), 0)
+        return self.stream.read(left if size < 0 else min(size, left))
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        """Move to another position in the file, and return it.
+
+        Args:
+            offset: Where to, relative to ``whence``.
+            whence: The start, the position now, or the end.
+
+        """
+        return self.stream.seek(offset, whence)
+
+    def tell(self) -> int:
+        """Return the position in the file."""
+        return self.stream.tell()
+
+    def seekable(self) -> bool:
+        """Report that the file can seek, which the font library asks first."""
+        return True
+
+
+@contextmanager
+def reading(path: Path) -> Iterator[Bounded]:
+    """Open a font file for :func:`describe`, and close it after.
+
+    A read that fails while the file is open is refused
+    as an open that fails is, as the file's rather than
+    any one face's.  That is the line the host enumeration needs,
+    because a file that would not read is one it tries again.
+
+    Args:
+        path: The file.
+
+    Raises:
+        FontError: The file would not open, or a read from it failed.
+
+    """
+    try:
+        with path.open("rb") as stream:
+            yield Bounded(stream, os.fstat(stream.fileno()).st_size)
+    except OSError as refused:
+        raise cannot_read(path, refused) from None
 
 
 def build(data: bytes, origin: Origin) -> Face:
@@ -390,25 +507,76 @@ def build(data: bytes, origin: Origin) -> Face:
         FontError: The bytes are not an sfnt, or will not parse.
 
     """
-    # Every failure below is named the same way, by the one handler:
-    # a diagnostic that does not say which file it is about cannot be acted
-    # on, and the things that go wrong here are found at several depths.
-    # So nothing inside names the origin, and nothing outside raises.
+    with named(origin):
+        return Face(parse(io.BytesIO(data), origin.index), origin)
+
+
+@dataclass(frozen=True)
+class Description:
+    """What the host table keeps of a face: its family and its style.
+
+    Attributes:
+        family: Name ID 16, or name ID 1 where there is no ID 16.
+        bold: What the style bits say about weight.
+        italic: What they say about slant.
+
+    """
+
+    family: str
+    bold: bool
+    italic: bool
+
+
+def describe(stream: BinaryIO | Bounded, origin: Origin) -> Description:
+    """Return the family and style of the face at ``origin``'s index.
+
+    The same file is refused here as by :func:`build`, short of
+    the tables that measure.  Those must be present, and are not read:
+    a face whose character map or advances are damaged is described
+    here and refused when :func:`build` opens it.
+
+    Args:
+        stream: The whole file, open for reading.  :func:`reading`
+            opens one, and ``io.BytesIO`` holds one already read.
+        origin: Where it came from, and which face is wanted.
+
+    Raises:
+        FontError: The bytes are not an sfnt, or the face's names
+            or style bits will not parse.
+        OSError: A read from the stream failed.  That is the file's
+            to report, not the face's, and :func:`reading` does.
+
+    """
+    with named(origin):
+        font = parse(stream, origin.index)
+        bold, italic = style_bits(font)
+        return Description(family_of(font, origin), bold, italic)
+
+
+@contextmanager
+def named(origin: Origin) -> Iterator[None]:
+    """Raise whatever fails inside as a :class:`FontError` naming the face.
+
+    Every failure of reading a face is named the same way, by this one
+    handler: a diagnostic that does not say which file it is about cannot
+    be acted on, and the things that go wrong are found at several depths.
+    So nothing inside names the origin, and nothing outside raises.
+
+    A failed read is the exception, and passes through as it was raised.
+    It says nothing about the face, so whoever opened the file reports
+    it, as :func:`reading` does.  Bytes in memory never raise one.
+
+    Args:
+        origin: Where the face is being read from.
+
+    Raises:
+        FontError: Anything but a failed read was raised inside.
+
+    """
     try:
-        kind, description = sniff(data[:12])
-        if kind is None:
-            raise UnsupportedFont(description)
-        count = faces_in(data)
-        if not 0 <= origin.index < count:
-            one = "face" if count == 1 else "faces"
-            raise FontError(f"the file holds {count} {one}")
-        font = TTFont(io.BytesIO(data), fontNumber=origin.index, lazy=True)
-        if "head" not in font and "bhed" in font:
-            raise UnsupportedFont(BITMAP_SFNT)
-        missing = [one for one in REQUIRED_TABLES if one not in font]
-        if missing:
-            raise FontError(f"no {missing[0]} table")
-        return Face(font, origin)
+        yield
+    except OSError:
+        raise
     except Exception as refused:
         # Any parse failure is one failure, and whatever the font library
         # chose to raise is not a class the rest of this engine knows.
@@ -419,12 +587,50 @@ def build(data: bytes, origin: Origin) -> Face:
         raise shape(f"{origin}: {refused}") from None
 
 
+def parse(stream: BinaryIO | Bounded, index: int) -> Any:
+    """Return one face of a font file, with its required tables checked for.
+
+    Only the table directory is read here.  The font library reads
+    and decodes a table the first time it is asked for, which is what
+    lets :func:`describe` read two tables of a face and leave the rest.
+
+    Args:
+        stream: The whole file, open for reading.
+        index: Which face, for a collection.
+
+    Raises:
+        UnsupportedFont: The bytes are a format this engine does not read.
+        FontError: The face is not in the file, or lacks a required table.
+
+    """
+    stream.seek(0)
+    head = stream.read(12)
+    kind, description = sniff(head)
+    if kind is None:
+        raise UnsupportedFont(description)
+    count = faces_in(head)
+    if not 0 <= index < count:
+        one = "face" if count == 1 else "faces"
+        raise FontError(f"the file holds {count} {one}")
+    font = TTFont(stream, fontNumber=index, lazy=True)
+    if "head" not in font and "bhed" in font:
+        raise UnsupportedFont(BITMAP_SFNT)
+    missing = [one for one in REQUIRED_TABLES if one not in font]
+    if missing:
+        raise FontError(f"no {missing[0]} table")
+    return font
+
+
 class Face:
     """One face, and the metrics a report engine asks it for.
 
     Built through :func:`open_face` or :func:`open_bytes`, which is
     what turns a parse failure into a :class:`FontError` naming the
     file instead of whatever the font library raises.
+
+    Every table it measures with is read when it is built.  A face that
+    is damaged there is refused when it is opened, then, and the host
+    enumeration, which reads only names and style bits, lists it anyway.
 
     Advances are cached per codepoint.  That cache is the whole of this
     class' mutable state, and it is here because wrapping walks the same
@@ -453,7 +659,7 @@ class Face:
         """
         self.font = font
         self.origin = origin
-        self.family = name_record(font, FAMILY_IDS) or fallback_family(origin)
+        self.family = family_of(font, origin)
         self.subfamily = name_record(font, SUBFAMILY_IDS)
         self.bold, self.italic = style_bits(font)
         self.units_per_em = int(font["head"].unitsPerEm) or 1000
@@ -535,6 +741,17 @@ class Face:
 
 
 # -- reading the tables -----------------------------------------------
+
+
+def family_of(font: Any, origin: Origin) -> str:
+    """Return a face's family, from its name records or where it was read.
+
+    Args:
+        font: The parsed font.
+        origin: Where it was read from.
+
+    """
+    return name_record(font, FAMILY_IDS) or fallback_family(origin)
 
 
 def fallback_family(origin: Origin) -> str:

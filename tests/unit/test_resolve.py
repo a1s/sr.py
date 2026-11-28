@@ -27,6 +27,7 @@ import pytest
 from fontTools.ttLib import TTCollection, TTFont
 
 from sr.errors import FontError, NodePath
+from sr.fonts import face as face_module
 from sr.fonts.face import Face, Origin, build
 from sr.fonts.hostenum import Catalog, Source, enumerate_faces
 from sr.fonts.resolve import ALIASES, STEPS, Resolver, aliases_for, regular, tidy
@@ -320,6 +321,138 @@ def test_a_face_that_will_not_open_is_this_build_s_line_only(
     refused = [one for one in resolver.diagnostics if "Go-Regular.ttf" in one]
     assert len(refused) == 1
     assert "cannot read" in refused[0]
+
+
+def unmapped_machine(
+    directory: Path,
+    unmapped_bytes: bytes,
+) -> tuple[Source, ...]:
+    """Return the sources of a Go family whose bold face will not open.
+
+    Args:
+        directory: Where to write the two faces.
+        unmapped_bytes: Go Bold with no character map this engine reads.
+
+    """
+    directory.mkdir()
+    regular = FONTS / "Go-Regular.ttf"
+    (directory / regular.name).write_bytes(regular.read_bytes())
+    (directory / "Go-Bold.ttf").write_bytes(unmapped_bytes)
+    return (Source(directory=directory),)
+
+
+def test_a_face_that_will_not_open_gives_way_to_the_next_style(
+    tmp_path: Path, unmapped_bytes: bytes
+) -> None:
+    # The enumeration lists a face by its names and style bits,
+    # so the bold face is in the table and is refused only when
+    # it is opened.  The lookup then goes on as it would in a table
+    # that never held it, to the regular face of the same family,
+    # and says why.
+    sources = unmapped_machine(tmp_path / "fonts", unmapped_bytes)
+    resolver = Resolver(catalog=enumerate_faces(sources))
+    found = resolver.resolve(font(typeface="Go", bold=True))
+    assert found.step == "host"
+    assert (found.face.family, found.face.bold) == ("Go", False)
+    refused = [one for one in resolver.diagnostics if "Go-Bold.ttf" in one]
+    assert len(refused) == 1
+    assert "no character map" in refused[0]
+
+
+def test_a_face_that_will_not_open_gives_way_to_a_copy_of_its_style(
+    tmp_path: Path, unmapped_bytes: bytes
+) -> None:
+    # The damaged copy is found first and takes the key, so
+    # the good one is shadowed by it.  A table without the damaged
+    # copy would answer with the good one, and so must the lookup.
+    directory = tmp_path / "fonts"
+    directory.mkdir()
+    (directory / "A-Bold.ttf").write_bytes(unmapped_bytes)
+    bold, regular = FONTS / "Go-Bold.ttf", FONTS / "Go-Regular.ttf"
+    (directory / "B-Bold.ttf").write_bytes(bold.read_bytes())
+    (directory / regular.name).write_bytes(regular.read_bytes())
+    catalog = enumerate_faces((Source(directory=directory),))
+    resolver = Resolver(catalog=catalog)
+    found = resolver.resolve(font(typeface="Go", bold=True))
+    assert found.face.bold
+    assert found.origin.path == directory / "B-Bold.ttf"
+
+
+def test_a_damaged_face_costs_one_enumeration_and_not_one_per_build(
+    tmp_path: Path,
+    unmapped_bytes: bytes,
+    enumerations: list[tuple[Source, ...]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A face that will not open may be a file changed in a way the stamp
+    # cannot see, so the first build to meet it enumerates again.  A face
+    # the fresh table still cannot open is recorded on it, and the builds
+    # after that pass it over without enumerating, and say why as before.
+    sources = unmapped_machine(tmp_path / "fonts", unmapped_bytes)
+    monkeypatch.setattr(
+        "sr.fonts.resolve.host_sources",
+        lambda platform: sources,
+    )
+    first, second = Resolver(), Resolver()
+    assert not first.resolve(font(typeface="Go", bold=True)).face.bold
+    assert not second.resolve(font(typeface="Go", bold=True)).face.bold
+    assert len(enumerations) == 2
+    assert second.diagnostics == first.diagnostics
+    assert [one for one in second.diagnostics if "no character map" in one]
+
+
+def renamed(family: str) -> bytes:
+    """Return Go Regular under another family name.
+
+    Args:
+        family: The name to give it, as name IDs 1 and 16.
+
+    """
+    face = TTFont(FONTS / "Go-Regular.ttf")
+    for record in face["name"].names:
+        if record.nameID in (1, 16):
+            record.string = family
+    buffer = io.BytesIO()
+    face.save(buffer)
+    return buffer.getvalue()
+
+
+def test_a_file_that_would_not_read_is_not_remembered(
+    tmp_path: Path,
+    unmapped_bytes: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The first build spends its enumeration on the damaged bold face,
+    # and then meets a file held open without sharing.  That passes,
+    # and nothing in a stamp moves when it does, so the next build
+    # must open the file again rather than take the refusal as known.
+    sources = unmapped_machine(tmp_path / "fonts", unmapped_bytes)
+    other = tmp_path / "fonts" / "Other-Regular.ttf"
+    other.write_bytes(renamed("Other"))
+    monkeypatch.setattr(
+        "sr.fonts.resolve.host_sources",
+        lambda platform: sources,
+    )
+    monkeypatch.setattr(
+        "sr.fonts.resolve.substitute_candidates",
+        lambda platform: ((FONTS / "Go-Bold.ttf").as_posix(),),
+    )
+    held = {other}
+    read = face_module.read_bytes
+
+    def guarded(path: Path) -> bytes:
+        if path in held:
+            refused = PermissionError(13, "Permission denied")
+            raise face_module.cannot_read(path, refused)
+        return read(path)
+
+    monkeypatch.setattr(face_module, "read_bytes", guarded)
+    first = Resolver()
+    assert not first.resolve(font(typeface="Go", bold=True)).face.bold
+    assert first.resolve(font(typeface="Other")).step == "substitute"
+    held.clear()
+    found = Resolver().resolve(font(typeface="Other"))
+    assert (found.step, found.face.family) == ("host", "Other")
 
 
 # -- step 3, the aliases ----------------------------------------------

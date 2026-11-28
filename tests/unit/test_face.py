@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import struct
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -11,12 +13,16 @@ from fontTools.ttLib import TTFont
 from sr.errors import FontError
 from sr.fonts.face import (
     LATIN1,
+    Description,
     Origin,
+    UnreadableFont,
     UnsupportedFont,
+    describe,
     faces_in,
     open_bytes,
     open_face,
     read_faces,
+    reading,
     sniff,
 )
 
@@ -202,6 +208,92 @@ def test_a_face_with_no_readable_character_map_names_the_file(
     assert "macroman.ttf" in str(refused.value)
 
 
+# -- a face described, as the host enumeration reads one --------------
+
+
+def described(path: Path, index: int = 0) -> Description:
+    """Return a face's description, read from its file as enumeration does.
+
+    Args:
+        path: The file.
+        index: Which face, for a collection.
+
+    """
+    with reading(path) as stream:
+        return describe(stream, Origin(path=path, index=index))
+
+
+def with_length(data: bytes, tag: bytes, length: int) -> bytes:
+    """Return a font file with one table's length rewritten.
+
+    Args:
+        data: A file holding one face.
+        tag: The table, as its directory entry names it.
+        length: The length to give it.
+
+    """
+    raw = bytearray(data)
+    for index in range(struct.unpack(">H", raw[4:6])[0]):
+        at = 12 + index * 16
+        if bytes(raw[at : at + 4]) == tag:
+            struct.pack_into(">I", raw, at + 12, length)
+            return bytes(raw)
+    raise AssertionError(f"no {tag!r} table to rewrite")
+
+
+def test_a_description_is_the_family_and_style_the_face_has(
+    collection: Path,
+) -> None:
+    faces = ((REGULAR, 0), (BOLD, 0), (collection, 0), (collection, 1))
+    for path, index in faces:
+        face = open_face(path, index)
+        expected = Description(face.family, face.bold, face.italic)
+        assert described(path, index) == expected
+
+
+def test_bytes_in_memory_are_described_as_the_file_is(
+    collection: Path,
+) -> None:
+    origin = Origin(path=collection, index=1)
+    in_memory = describe(io.BytesIO(collection.read_bytes()), origin)
+    assert in_memory == described(collection, 1)
+
+
+def test_a_description_does_not_read_the_character_map(
+    tmp_path: Path, unmapped_bytes: bytes
+) -> None:
+    path = tmp_path / "Unmapped.ttf"
+    path.write_bytes(unmapped_bytes)
+    assert described(path) == Description("Go", bold=True, italic=False)
+    with pytest.raises(FontError, match="no character map"):
+        open_face(path)
+
+
+def test_a_description_is_refused_as_a_face_is(bitmap_sfnt: Path) -> None:
+    # Named by its file, and a format this engine does not read
+    # is still told apart from a file that would not parse.
+    with pytest.raises(UnsupportedFont, match="bitmap-only sfnt") as refused:
+        described(bitmap_sfnt)
+    assert "Bitmapped.ttf" in str(refused.value)
+
+
+def test_a_table_longer_than_its_file_is_not_read_for(tmp_path: Path) -> None:
+    # A file object makes a buffer as large as a read asks for before
+    # it reads, and a table's length is four bytes of a file that may
+    # be damaged.  This one says its names take four gigabytes.
+    path = tmp_path / "Overlong.ttf"
+    path.write_bytes(with_length(REGULAR.read_bytes(), b"name", 0xFFFFFFF0))
+    tracemalloc.start()
+    try:
+        with pytest.raises(FontError, match="'name' table") as refused:
+            described(path)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert "Overlong.ttf" in str(refused.value)
+    assert peak < 1 << 24
+
+
 def test_a_collection_claiming_more_faces_than_are_admitted_is_refused(
     tmp_path: Path,
 ) -> None:
@@ -221,6 +313,20 @@ def test_a_collection_within_the_limit_is_read(collection: Path) -> None:
 def test_a_file_that_is_not_there_is_a_font_error(tmp_path: Path) -> None:
     with pytest.raises(FontError, match="cannot read"):
         open_face(tmp_path / "absent.ttf")
+
+
+def test_a_file_that_will_not_read_is_told_from_a_broken_one(
+    tmp_path: Path,
+) -> None:
+    # The first may pass, and the second will not until the file changes,
+    # so only the second is worth remembering past the build that met it.
+    with pytest.raises(UnreadableFont):
+        open_face(tmp_path / "absent.ttf")
+    path = tmp_path / "broken.ttf"
+    path.write_bytes(b"\x00\x01\x00\x00" + b"\x00" * 20)
+    with pytest.raises(FontError) as refused:
+        open_face(path)
+    assert not isinstance(refused.value, UnreadableFont)
 
 
 def test_a_file_that_is_not_a_font_is_a_font_error(tmp_path: Path) -> None:

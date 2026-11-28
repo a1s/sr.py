@@ -46,7 +46,15 @@ from pathlib import Path
 
 from sr.errors import BuildWarning, FontError
 from sr.expr.values import quote
-from sr.fonts.face import Face, Origin, build, faces_in, open_face, read_bytes
+from sr.fonts.face import (
+    Face,
+    Origin,
+    UnreadableFont,
+    build,
+    faces_in,
+    open_face,
+    read_bytes,
+)
 from sr.fonts.hostenum import (
     Catalog,
     Entry,
@@ -265,10 +273,16 @@ class Resolver:
         """Swap the kept table for a fresh one, once per build.
 
         Called when a face the table names will not open.
-        The table was read from that file, so the file has changed since
-        in a way the stamp did not see: on Windows, read access taken away,
-        which moves no number `stat` gives.  The answer without a kept table
-        would come from an enumeration run now, so one is.
+        The table was read from that file, so the file may have changed
+        since in a way the stamp did not see: on Windows, read access
+        taken away, which moves no number `stat` gives.  The answer
+        without a kept table would come from an enumeration run now,
+        so one is.
+
+        The other reason is a face damaged past its names and style bits,
+        which is all the enumeration reads.  The fresh table names it again
+        and it is refused again.  :meth:`from_host` then records it on the
+        table, so only the first build to ask for it pays for this.
 
         Returns:
             Whether a fresh table was taken, and the lookup is worth
@@ -383,6 +397,18 @@ class Resolver:
     ) -> Resolution | None:
         """Return the face the host has for a family, or ``None`` for a miss.
 
+        A face the table names that will not open is passed over for the
+        next face the lookup would try: a copy of the same style that lost
+        its key to it, or else the next style.  That is the answer a table
+        without that face would give.  The enumeration reads only names
+        and style bits, so the table holds a face whose character map
+        is damaged, and this is where it is refused.
+
+        A face still refused after :meth:`retake` is recorded on the kept
+        table, and later builds pass it over without opening it.
+        A file that would not read is not recorded: that may pass,
+        and nothing in a stamp moves when it does.
+
         Args:
             font: The node, for the style it declares.
             family: The family to look for:
@@ -390,17 +416,23 @@ class Resolver:
             step: Which of :data:`STEPS` this call is.
 
         """
-        entry = self.host().lookup(family, font.bold, font.italic)
-        if entry is None:
-            return None
-        try:
-            face = self.face_of(entry)
-        except FontError as refused:
-            if self.retake():
-                return self.from_host(font, family, step)
-            self.refused.append(str(refused))
-            return None
-        return Resolution(font, face, step)
+        table = self.host()
+        for entry in table.candidates(family, font.bold, font.italic):
+            known = table.refusals.get(entry.origin)
+            if known is not None:
+                self.refused.append(known)
+                continue
+            try:
+                face = self.face_of(entry)
+            except FontError as refused:
+                if self.retake():
+                    return self.from_host(font, family, step)
+                if self.kept and not isinstance(refused, UnreadableFont):
+                    table.refuse(entry.origin, str(refused))
+                self.refused.append(str(refused))
+                continue
+            return Resolution(font, face, step)
+        return None
 
     def face_of(self, entry: Entry) -> Face:
         """Return the face a table entry names.
@@ -409,7 +441,8 @@ class Resolver:
             entry: The entry, with the file and index it was read from.
 
         Raises:
-            FontError: The file has gone since it was enumerated.
+            FontError: The file has gone since it was enumerated,
+                or the face is damaged past what enumeration reads.
 
         """
         return open_face(Path(str(entry.origin.path)), entry.origin.index)
