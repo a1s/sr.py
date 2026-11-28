@@ -75,7 +75,7 @@ and by the library's diagnostic hook rather than attached to every printout.
 every font file the machine has and reads a few kilobytes of each,
 which is about a third of a second on a Windows with a thousand
 of them, and a library caller building one report after another
-would pay that on every one. :func:`host_catalog` keeps the last table
+would pay that on every one.  :func:`host_catalog` keeps the last table
 it built.  Before handing it out again it compares two stamps: the one
 the enumeration took of each file just before reading it, and one taken now.
 A stamp is every file the sources offer, in the order they offer it,
@@ -259,18 +259,26 @@ class Catalog:
 
     Attributes:
         entries: One face per family-and-style key, the first found.
+        shadowed: The faces that lost a key to the entry, by key,
+            in the order found.  A lookup falls back on them where
+            the entry will not open.
         diagnostics: What was skipped, what would not parse,
             and which faces lost a key to another.  About the machine,
             not the document, so these do not become printout warnings.
         files: Every readable font file found, by lowercased base name.
             The substitute step looks a filename up here rather than
             walking the directories again.
+        refusals: Faces a build found would not open, with why,
+            as :meth:`refuse` records them.  Not enumeration's own,
+            so not compared when two tables are.
 
     """
 
     entries: dict[Key, Entry] = field(default_factory=dict)
+    shadowed: dict[Key, list[Entry]] = field(default_factory=dict)
     diagnostics: list[str] = field(default_factory=list)
     files: dict[str, Path] = field(default_factory=dict)
+    refusals: dict[Origin, str] = field(default_factory=dict, compare=False)
 
     def lookup(self, family: str, bold: bool, italic: bool) -> Entry | None:
         """Return the face a family and style name, or ``None`` for a miss.
@@ -299,11 +307,12 @@ class Catalog:
     ) -> Iterator[Entry]:
         """Yield the faces a lookup may answer with, best first.
 
-        The first is :meth:`lookup`'s answer, and the rest are the
-        styles it would relax to had that face not been in the table.
-        They are for a build that finds the first face will not open:
-        the table holds a face that was described and never opened,
-        and a face damaged past its names is refused only when it is.
+        The first is :meth:`lookup`'s answer.  Each style's entry
+        is followed by the faces it shadowed, and then comes the
+        next style the lookup relaxes to.  The rest are for a build
+        that finds the first face will not open: the table holds faces
+        that were described and never opened, and one damaged past its names
+        is refused only when it is.
 
         Args:
             family: The typeface the template named.
@@ -313,9 +322,11 @@ class Catalog:
         """
         name = family.casefold()
         for weight, slant in relaxations(bold, italic):
-            entry = self.entries.get((name, weight, slant))
+            key = (name, weight, slant)
+            entry = self.entries.get(key)
             if entry is not None:
                 yield entry
+                yield from self.shadowed.get(key, ())
 
     def families(self) -> tuple[str, ...]:
         """Return every family in the table, once each, in Unicode order."""
@@ -332,11 +343,28 @@ class Catalog:
         if held is None:
             self.entries[entry.key] = entry
             return
+        self.shadowed.setdefault(entry.key, []).append(entry)
         style = style_words(entry.bold, entry.italic)
         self.diagnostics.append(
             f"{entry.origin} claims {entry.family.casefold()} {style}, "
-            f"which {held.origin} already holds; the first is used"
+            f"which {held.origin} already holds; the first is used "
+            "where it opens"
         )
+
+    def refuse(self, origin: Origin, reason: str) -> None:
+        """Record that a face in the table will not open, and why.
+
+        The one change made to a kept table after it is built.
+        A build that finds a face will not open enumerates again to be
+        sure, and records a face that still will not open here, so that
+        the builds after it pass the face over without that enumeration.
+
+        Args:
+            origin: The face.
+            reason: The refusal, as the build's diagnostic spells it.
+
+        """
+        self.refusals[origin] = reason
 
 
 def relaxations(bold: bool, italic: bool) -> tuple[tuple[bool, bool], ...]:
@@ -941,8 +969,9 @@ def host_catalog(sources: tuple[Source, ...]) -> Catalog:
     the kept table was built, or a file that would not read then reads now.
 
     What comes back is the kept table itself, shared with every build
-    that takes it, and is not to be changed.  A build with something
-    of its own to say about the machine keeps it beside the table:
+    that takes it, and is not to be changed except through
+    :meth:`Catalog.refuse`.  A build with something of its own
+    to say about the machine keeps it beside the table:
     :class:`sr.fonts.resolve.Resolver` does.
 
     Args:

@@ -345,7 +345,7 @@ def test_a_face_that_will_not_open_gives_way_to_the_next_style(
 ) -> None:
     # The enumeration lists a face by its names and style bits,
     # so the bold face is in the table and is refused only when
-    # it is opened. The lookup then goes on as it would in a table
+    # it is opened.  The lookup then goes on as it would in a table
     # that never held it, to the regular face of the same family,
     # and says why.
     sources = unmapped_machine(tmp_path / "fonts", unmapped_bytes)
@@ -358,24 +358,46 @@ def test_a_face_that_will_not_open_gives_way_to_the_next_style(
     assert "no character map" in refused[0]
 
 
-def test_a_kept_face_that_will_not_open_is_enumerated_for_once(
+def test_a_face_that_will_not_open_gives_way_to_a_copy_of_its_style(
+    tmp_path: Path, unmapped_bytes: bytes
+) -> None:
+    # The damaged copy is found first and takes the key, so
+    # the good one is shadowed by it.  A table without the damaged
+    # copy would answer with the good one, and so must the lookup.
+    directory = tmp_path / "fonts"
+    directory.mkdir()
+    (directory / "A-Bold.ttf").write_bytes(unmapped_bytes)
+    bold, regular = FONTS / "Go-Bold.ttf", FONTS / "Go-Regular.ttf"
+    (directory / "B-Bold.ttf").write_bytes(bold.read_bytes())
+    (directory / regular.name).write_bytes(regular.read_bytes())
+    catalog = enumerate_faces((Source(directory=directory),))
+    resolver = Resolver(catalog=catalog)
+    found = resolver.resolve(font(typeface="Go", bold=True))
+    assert found.face.bold
+    assert found.origin.path == directory / "B-Bold.ttf"
+
+
+def test_a_damaged_face_costs_one_enumeration_and_not_one_per_build(
     tmp_path: Path,
     unmapped_bytes: bytes,
     enumerations: list[tuple[Source, ...]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A face that will not open may be a file changed in a way the
-    # stamp cannot see, so the build enumerates again.  A damaged face
-    # is still damaged in the fresh table, and the second refusal is final.
+    # A face that will not open may be a file changed in a way the stamp
+    # cannot see, so the first build to meet it enumerates again.  A face
+    # the fresh table still cannot open is recorded on it, and the builds
+    # after that pass it over without enumerating, and say why as before.
     sources = unmapped_machine(tmp_path / "fonts", unmapped_bytes)
     monkeypatch.setattr(
         "sr.fonts.resolve.host_sources",
         lambda platform: sources,
     )
-    resolver = Resolver()
-    assert not resolver.resolve(font(typeface="Go", bold=True)).face.bold
-    assert not resolver.resolve(font(typeface="Go", bold=True)).face.bold
+    first, second = Resolver(), Resolver()
+    assert not first.resolve(font(typeface="Go", bold=True)).face.bold
+    assert not second.resolve(font(typeface="Go", bold=True)).face.bold
     assert len(enumerations) == 2
+    assert second.diagnostics == first.diagnostics
+    assert [one for one in second.diagnostics if "no character map" in one]
 
 
 # -- step 3, the aliases ----------------------------------------------

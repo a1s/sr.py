@@ -273,8 +273,8 @@ class Resolver:
 
         The other reason is a face damaged past its names and style bits,
         which is all the enumeration reads.  The fresh table names it again
-        and it is refused again, so such a face costs one enumeration
-        in each build that asks for it.
+        and it is refused again.  :meth:`from_host` then records it on the
+        table, so only the first build to ask for it pays for this.
 
         Returns:
             Whether a fresh table was taken, and the lookup is worth
@@ -389,11 +389,15 @@ class Resolver:
     ) -> Resolution | None:
         """Return the face the host has for a family, or ``None`` for a miss.
 
-        A face the table names that will not open is recorded and passed
-        over for the next style the lookup relaxes to, which is the answer
-        a table without that face would give.  The enumeration reads only
-        names and style bits, so the table holds a face whose character
-        map is damaged, and this is where it is refused.
+        A face the table names that will not open is passed over for the
+        next face the lookup would try: a copy of the same style that lost
+        its key to it, or else the next style.  That is the answer a table
+        without that face would give.  The enumeration reads only names
+        and style bits, so the table holds a face whose character map
+        is damaged, and this is where it is refused.
+
+        A face still refused after :meth:`retake` is recorded on the kept
+        table, and later builds pass it over without opening it.
 
         Args:
             font: The node, for the style it declares.
@@ -402,12 +406,19 @@ class Resolver:
             step: Which of :data:`STEPS` this call is.
 
         """
-        for entry in self.host().candidates(family, font.bold, font.italic):
+        table = self.host()
+        for entry in table.candidates(family, font.bold, font.italic):
+            known = table.refusals.get(entry.origin)
+            if known is not None:
+                self.refused.append(known)
+                continue
             try:
                 face = self.face_of(entry)
             except FontError as refused:
                 if self.retake():
                     return self.from_host(font, family, step)
+                if self.kept:
+                    table.refuse(entry.origin, str(refused))
                 self.refused.append(str(refused))
                 continue
             return Resolution(font, face, step)

@@ -418,6 +418,19 @@ def test_the_candidates_are_the_styles_a_lookup_relaxes_to(
     assert found[0] is catalog.lookup("Go", bold=True, italic=True)
 
 
+def test_a_face_that_lost_its_key_is_tried_before_the_next_style(
+    tmp_path: Path,
+) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    bold, regular = write_style(first, "B"), write_style(first, "R")
+    shadowed = write_style(second, "B")
+    sources = (Source(directory=first), Source(directory=second))
+    found = enumerate_faces(sources).candidates("Go", bold=True, italic=False)
+    assert [one.origin.path for one in found] == [bold, shadowed, regular]
+
+
 # -- two faces claiming one key ---------------------------------------
 
 
