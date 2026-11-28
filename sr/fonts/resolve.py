@@ -265,10 +265,16 @@ class Resolver:
         """Swap the kept table for a fresh one, once per build.
 
         Called when a face the table names will not open.
-        The table was read from that file, so the file has changed since
-        in a way the stamp did not see: on Windows, read access taken away,
-        which moves no number `stat` gives.  The answer without a kept table
-        would come from an enumeration run now, so one is.
+        The table was read from that file, so the file may have changed
+        since in a way the stamp did not see: on Windows, read access
+        taken away, which moves no number `stat` gives.  The answer
+        without a kept table would come from an enumeration run now,
+        so one is.
+
+        The other reason is a face damaged past its names and style bits,
+        which is all the enumeration reads.  The fresh table names it again
+        and it is refused again, so such a face costs one enumeration
+        in each build that asks for it.
 
         Returns:
             Whether a fresh table was taken, and the lookup is worth
@@ -383,6 +389,12 @@ class Resolver:
     ) -> Resolution | None:
         """Return the face the host has for a family, or ``None`` for a miss.
 
+        A face the table names that will not open is recorded and passed
+        over for the next style the lookup relaxes to, which is the answer
+        a table without that face would give.  The enumeration reads only
+        names and style bits, so the table holds a face whose character
+        map is damaged, and this is where it is refused.
+
         Args:
             font: The node, for the style it declares.
             family: The family to look for:
@@ -390,17 +402,16 @@ class Resolver:
             step: Which of :data:`STEPS` this call is.
 
         """
-        entry = self.host().lookup(family, font.bold, font.italic)
-        if entry is None:
-            return None
-        try:
-            face = self.face_of(entry)
-        except FontError as refused:
-            if self.retake():
-                return self.from_host(font, family, step)
-            self.refused.append(str(refused))
-            return None
-        return Resolution(font, face, step)
+        for entry in self.host().candidates(family, font.bold, font.italic):
+            try:
+                face = self.face_of(entry)
+            except FontError as refused:
+                if self.retake():
+                    return self.from_host(font, family, step)
+                self.refused.append(str(refused))
+                continue
+            return Resolution(font, face, step)
+        return None
 
     def face_of(self, entry: Entry) -> Face:
         """Return the face a table entry names.
@@ -409,7 +420,8 @@ class Resolver:
             entry: The entry, with the file and index it was read from.
 
         Raises:
-            FontError: The file has gone since it was enumerated.
+            FontError: The file has gone since it was enumerated,
+                or the face is damaged past what enumeration reads.
 
         """
         return open_face(Path(str(entry.origin.path)), entry.origin.index)

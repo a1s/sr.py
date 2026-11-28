@@ -322,6 +322,62 @@ def test_a_face_that_will_not_open_is_this_build_s_line_only(
     assert "cannot read" in refused[0]
 
 
+def unmapped_machine(
+    directory: Path,
+    unmapped_bytes: bytes,
+) -> tuple[Source, ...]:
+    """Return the sources of a Go family whose bold face will not open.
+
+    Args:
+        directory: Where to write the two faces.
+        unmapped_bytes: Go Bold with no character map this engine reads.
+
+    """
+    directory.mkdir()
+    regular = FONTS / "Go-Regular.ttf"
+    (directory / regular.name).write_bytes(regular.read_bytes())
+    (directory / "Go-Bold.ttf").write_bytes(unmapped_bytes)
+    return (Source(directory=directory),)
+
+
+def test_a_face_that_will_not_open_gives_way_to_the_next_style(
+    tmp_path: Path, unmapped_bytes: bytes
+) -> None:
+    # The enumeration lists a face by its names and style bits,
+    # so the bold face is in the table and is refused only when
+    # it is opened. The lookup then goes on as it would in a table
+    # that never held it, to the regular face of the same family,
+    # and says why.
+    sources = unmapped_machine(tmp_path / "fonts", unmapped_bytes)
+    resolver = Resolver(catalog=enumerate_faces(sources))
+    found = resolver.resolve(font(typeface="Go", bold=True))
+    assert found.step == "host"
+    assert (found.face.family, found.face.bold) == ("Go", False)
+    refused = [one for one in resolver.diagnostics if "Go-Bold.ttf" in one]
+    assert len(refused) == 1
+    assert "no character map" in refused[0]
+
+
+def test_a_kept_face_that_will_not_open_is_enumerated_for_once(
+    tmp_path: Path,
+    unmapped_bytes: bytes,
+    enumerations: list[tuple[Source, ...]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A face that will not open may be a file changed in a way the
+    # stamp cannot see, so the build enumerates again.  A damaged face
+    # is still damaged in the fresh table, and the second refusal is final.
+    sources = unmapped_machine(tmp_path / "fonts", unmapped_bytes)
+    monkeypatch.setattr(
+        "sr.fonts.resolve.host_sources",
+        lambda platform: sources,
+    )
+    resolver = Resolver()
+    assert not resolver.resolve(font(typeface="Go", bold=True)).face.bold
+    assert not resolver.resolve(font(typeface="Go", bold=True)).face.bold
+    assert len(enumerations) == 2
+
+
 # -- step 3, the aliases ----------------------------------------------
 
 

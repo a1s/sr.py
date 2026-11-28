@@ -25,6 +25,7 @@ enumerated a `.ttc` holding `Helvetica`.
 
 from __future__ import annotations
 
+import errno
 import os
 import struct
 import sys
@@ -34,10 +35,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTFont, getTableClass
 
 from sr.errors import FontError
-from sr.fonts.face import ITALIC_BIT, MAC_ITALIC_BIT
+from sr.fonts.face import ITALIC_BIT, MAC_ITALIC_BIT, Bounded
 from sr.fonts.hostenum import (
     HEAD_BYTES,
     KEEPER,
@@ -323,6 +324,98 @@ def test_every_diagnostic_spells_its_path_the_one_way(font_directory: Path) -> N
 
 def test_nothing_that_was_skipped_reached_the_table(font_directory: Path) -> None:
     assert table(font_directory).families() == ("Go",)
+
+
+# -- what a face is listed by -----------------------------------------
+
+
+@pytest.mark.parametrize("tag", ["cmap", "hmtx"])
+def test_a_face_is_listed_without_reading_what_measures_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tag: str
+) -> None:
+    # Decoding every face's character map was nearly all of what
+    # enumerating took, and a lookup matches on names and style bits.
+    # A table decoded here would be refused, and the face with it.
+    def refuse(*_: object) -> None:
+        raise AssertionError(f"{tag} was decoded")
+
+    monkeypatch.setattr(getTableClass(tag), "decompile", refuse)
+    directory = tmp_path / "fonts"
+    directory.mkdir()
+    (directory / "Go-Regular.ttf").write_bytes(REGULAR.read_bytes())
+    catalog = table(directory)
+    assert catalog.diagnostics == []
+    assert catalog.lookup("Go", bold=False, italic=False) is not None
+
+
+def test_a_face_damaged_past_its_names_is_listed(
+    tmp_path: Path, unmapped_bytes: bytes
+) -> None:
+    # What the enumeration does not read, it cannot refuse.
+    # A face with no character map this engine reads is refused by the build
+    # that opens it, which passes it over for the family's next style.
+    directory = tmp_path / "fonts"
+    directory.mkdir()
+    (directory / "Go-Bold.ttf").write_bytes(unmapped_bytes)
+    catalog = table(directory)
+    assert catalog.diagnostics == []
+    assert catalog.lookup("Go", bold=True, italic=False) is not None
+
+
+def test_a_face_is_listed_from_a_small_part_of_its_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The table directory, the names, and the style bits:
+    # a few kilobytes of a file that may run to tens of megabytes.
+    counts: list[int] = []
+    read = Bounded.read
+
+    def counted(self: Bounded, size: int = -1) -> bytes:
+        data = read(self, size)
+        counts.append(len(data))
+        return data
+
+    monkeypatch.setattr(Bounded, "read", counted)
+    directory = tmp_path / "fonts"
+    directory.mkdir()
+    (directory / "Go-Regular.ttf").write_bytes(REGULAR.read_bytes())
+    assert table(directory).lookup("Go", bold=False, italic=False) is not None
+    assert 0 < sum(counts) < REGULAR.stat().st_size // 10
+
+
+def test_a_file_that_fails_to_read_part_way_is_one_that_would_not_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The open succeeds and a read after it fails: a disk error,
+    # or a share that went away.  That is the state of the file
+    # and not of a face, so it is the line a file that would not open
+    # gets, and the file is among those a kept table tries again.
+    def failing(self: Bounded, size: int = -1) -> bytes:
+        raise OSError(errno.EIO, "Input/output error")
+
+    monkeypatch.setattr(Bounded, "read", failing)
+    directory = tmp_path / "fonts"
+    directory.mkdir()
+    bold = write_style(directory, "B")
+    held = enumerated((Source(directory=directory),))
+    assert held.unread == (bold,)
+    assert held.catalog.entries == {}
+    said = [one for one in held.catalog.diagnostics if bold.name in one]
+    assert len(said) == 1
+    assert said[0].startswith("cannot read ")
+    assert said[0].endswith(": Input/output error")
+
+
+def test_the_candidates_are_the_styles_a_lookup_relaxes_to(
+    tmp_path: Path,
+) -> None:
+    for style in STYLES:
+        write_style(tmp_path, style)
+    catalog = table(tmp_path)
+    found = list(catalog.candidates("go", bold=True, italic=True))
+    styles = [(one.bold, one.italic) for one in found]
+    assert styles == list(relaxations(True, True))
+    assert found[0] is catalog.lookup("Go", bold=True, italic=True)
 
 
 # -- two faces claiming one key ---------------------------------------
