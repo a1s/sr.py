@@ -59,6 +59,7 @@ __all__ = [
     "FontError",
     "Location",
     "NodePath",
+    "ParameterError",
     "RenderError",
     "SrError",
     "Step",
@@ -346,8 +347,31 @@ class RenderError(SrError):
     """
 
 
-class UnknownParameter(BuildError):
-    """A ``--param`` naming a parameter the template does not declare.
+class ParameterError(BuildError):
+    """A value the caller gave a parameter that the build refuses.
+
+    The message names the parameter the way the template does, since
+    a library caller gives its values in ``Options.params`` and not
+    on a command line.  The command line names the ``--param`` the
+    value came from instead, from :attr:`name` and :attr:`problem`.
+
+    """
+
+    def __init__(self, name: str, problem: str) -> None:
+        """Carry the parameter and what is wrong with its value.
+
+        Args:
+            name: The parameter, as the caller spelled it.
+            problem: What is wrong, without the parameter's name.
+
+        """
+        self.name = name
+        self.problem = problem
+        super().__init__(f"parameter {name!r}: {problem}")
+
+
+class UnknownParameter(ParameterError):
+    """A value given for a parameter the template does not declare.
 
     A :class:`BuildError` to the library, which refuses one at build
     time as doc/cli.md#flags asks.  The command line tells it apart,

@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import suppress
 from dataclasses import dataclass
 from decimal import InvalidOperation
 from pathlib import Path
@@ -177,6 +178,11 @@ DECIMAL: Final = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?")
 # What doc/template.md#parameter-values-as-text calls "RFC 3339 date".
 # RFC3339 itself is the timestamp; this is its date half, in Go spelling.
 RFC3339_DATE: Final = "2006-01-02"
+
+# The timestamp with its offset left off, which the same table reads
+# in UTC, as a host `datetime` with no zone is read.  A fraction of
+# a second may still follow the seconds, as it may in RFC3339.
+RFC3339_NO_OFFSET: Final = "2006-01-02T15:04:05"
 
 # The page sizes of doc/template.md#enumerations, portrait, each as
 # the dimension its standard states rather than as points: the ISO series
@@ -1108,6 +1114,13 @@ def read_bool(text: str) -> bool:
 def read_time(kind: str, text: str, format: str | None) -> Any:
     """Return the time some text spells.
 
+    A ``datetime`` read with no layout of the node's own is an
+    RFC 3339 timestamp, and one whose offset is left off is in UTC.
+    The offset is tried first, so text that is neither is refused
+    with what is wrong with it as RFC 3339.  A layout the node gives
+    is read as it is written, and Go's layouts already read a time
+    in UTC where they name no zone.
+
     Args:
         kind: ``date`` or ``datetime``, which picks the default layout.
         text: The value as the caller spelled it.
@@ -1118,7 +1131,11 @@ def read_time(kind: str, text: str, format: str | None) -> Any:
     try:
         return parse_time(text, layout)
     except Exception as refused:
-        raise BadValue(f"not a {kind}: {text!r} ({refused})") from None
+        problem = str(refused)
+    if kind == "datetime" and not format:
+        with suppress(Exception):
+            return parse_time(text, RFC3339_NO_OFFSET)
+    raise BadValue(f"not a {kind}: {text!r} ({problem})")
 
 
 def read_json(kind: str, text: str) -> Any:
