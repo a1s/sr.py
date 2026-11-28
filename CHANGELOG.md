@@ -4,6 +4,7 @@
 
 - Read the first record ahead at the beginning before the record loop starts.
 - Scan the installed fonts more than ten times faster.
+- Leave out pages terminated with nothing drawn on them.
 
 ## [0.2.0] - 2026-10-31
 

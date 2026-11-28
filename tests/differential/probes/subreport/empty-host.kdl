@@ -1,0 +1,43 @@
+// probes/subreport/empty-host.kdl -- a host whose own bands draw nothing.
+//
+// The host only runs a subreport with pages of its own, once for each
+// group run whose key is not "b", from a group summary of no height.
+// Its detail band has no height and no elements.  A template converted
+// from PythonReports has this shape where the subreport ran inline there.
+//
+// The reference prints a page of the host's before each child's pages
+// and after the last, each of them blank: the host has no header and
+// no footer, and its bands draw nothing.  doc/layout.md#pages leaves out
+// each of those pages as empty, so only the children's pages are left,
+// numbered from 1.
+//
+// Registered under the divergence `empty-page-left-out`.
+//
+// doc/layout.md#pages.
+
+report name="subreport/empty-host" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  records {
+    member "g" type="string"
+  }
+  layout width=100 height=50 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    embedded "sheet" {
+      parameter "tag" type="string"
+      header height=6 {
+        field expr="'sheet header %s pn %d' % (tag, PAGE_NUMBER)" left=0 top=0 height=6
+      }
+      detail height=6 {
+        field expr="'sheet %s pn %d' % (tag, PAGE_NUMBER)" left=0 top=0 height=6
+      }
+    }
+    group "g" expr="g" {
+      detail height=0
+      summary height=0 printwhen="g != 'b'" {
+        subreport embedded="sheet" seq=1 data="[{}]" {
+          arg "tag" value="g"
+        }
+      }
+    }
+  }
+}

@@ -7,6 +7,8 @@
 // title and summary print and its detail does not.  An inline one prints them
 // beside the host band; one with pages of its own on a page of its own, after
 // which the host resumes on a fresh one, so the report ends on an empty page.
+// doc/layout.md#pages leaves that page out, since no band draws on it,
+// which is the divergence `empty-page-left-out`.
 //
 // doc/layout.md#names-and-values and doc/layout.md#pages.
 

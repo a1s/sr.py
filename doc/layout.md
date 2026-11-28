@@ -1486,7 +1486,8 @@ After the last record, every group still open is closed, innermost first:
 its summary is placed against the last record's context, as step 3 places
 one at a break. Then the fragment of any balanced frame is balanced, the
 report's `summary` is placed, and the last page's footers are placed,
-innermost first.
+innermost first. A last page that is [empty](#pages), with no band drawn
+on it, is left out instead, where the document has a page before it.
 
 ### Report structure
 
@@ -1908,9 +1909,33 @@ of the new record ends a page that holds none of it, so that page's footers
 read the runs that ended, and the new runs begin on the page the host resumes on.
 
 An empty sequence still runs the child, which still begins on a page of its own
-and prints its title and summary there. And the host resumes on a fresh page
-whether or not anything of it follows, so a subreport on the last band of
-a report that has no summary leaves an empty page at the end.
+and prints its title and summary there. A child with neither leaves no page,
+since the page it began is [empty](#pages) when its report ends.
+
+A page is **empty** while no band placed on it has drawn anything:
+no mark and no outline entry, from a band of the report's or one
+an inline subreport places. Its headers and footers do not count.
+An empty page is left out where a subreport with pages of its own
+ends it, where the end of that subreport's own report does, and where
+the [end of the report](#the-end-of-the-report) does, unless the document
+would then have no page at all. The page the host resumes on after such
+a subreport is left out whatever ends it while it is empty, a page eject
+included. A page left out gets no footer, and its headers go with it,
+along with the deferred values they registered. Its number is not used:
+`PAGE_NUMBER` goes back by one, and so does each group's `_PAGE_NUMBER`
+that the page advanced, so a page that follows takes the number this one
+had, and is the page the host resumes on in turn where this one was.
+The scopes the page began stay begun, and what was counted on it stays
+counted. A group run whose first band was placed on it is
+[opening](#sequence) again, so its `_PAGE_NUMBER` is 1 on the first
+page of the run that is in the document.
+
+So a subreport on the last band of a report that has no summary
+leaves no empty page at the end, two subreports with pages of their own
+print their pages back to back where the host draws nothing between them,
+and a host whose own bands draw nothing at all prints its subreports'
+pages and nothing else. A band that draws nothing has to be built so:
+a `line` of no length is still a mark.
 
 ### What the lookahead does not see
 

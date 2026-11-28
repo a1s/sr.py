@@ -237,6 +237,20 @@ class Register:
         taken = [self.waiting.pop(scope, []) for scope in ended]
         return list(heapq.merge(*taken, key=lambda one: one.order))
 
+    def drop(self, page: int) -> None:
+        """Forget every deferral on a page that is left out of the document.
+
+        Args:
+            page: The page, from 0, in the order the pages were made.
+
+        """
+        for scope in list(self.waiting):
+            kept = [one for one in self.waiting[scope] if one.page != page]
+            if kept:
+                self.waiting[scope] = kept
+            else:
+                del self.waiting[scope]
+
 
 def find(marks: Sequence[Mark], path: tuple[int, ...]) -> Mark:
     """Return the mark at a path, looking inside `xref` marks.

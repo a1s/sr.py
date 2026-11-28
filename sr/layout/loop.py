@@ -83,7 +83,10 @@ band, and those of non-negative ``seq``; a report's own title tests its
 `eject` nodes last, after both.  A subreport with **pages of its own**
 gets a :class:`Sheet` of its own: the host's page is ended first, the
 child's pages follow it into the one list of pages every builder of the
-run shares, and the host resumes on a fresh page.  An **inline** one
+run shares, and the host resumes on a fresh page.  A page that no band
+has drawn on is left out where such a subreport ends it, or the end
+of the report does, and so is the page a host resumes on, whatever
+ends it, while no band has drawn on it.  An **inline** one
 prints on its host's sheet, in the frame its host band belongs to, and
 an eject in it is an eject of every builder printing on that sheet: each
 frame's footer and header is built by the builder that owns the frame,
@@ -573,6 +576,30 @@ class Document:
         return self.tallies.setdefault(name, Tally())
 
 
+@dataclass
+class Opened:
+    """How a page began, and what leaving it out undoes.
+
+    doc/layout.md#pages: an empty page -- one no band has drawn on --
+    is left out where certain things end it.  Nothing but its headers
+    is drawn on it then, so what opening it did to the builders' state
+    is all there is to undo.
+
+    Attributes:
+        resumed: Whether a host resumed on it after a subreport
+            with pages of its own.
+        targets: How many outline entries xrefs had named
+            before its headers were built, which may name more.
+        group_pages: Each ``X_PAGE_NUMBER`` the page advanced, as the
+            builder, the group's name, and the number it advanced to.
+
+    """
+
+    resumed: bool
+    targets: int
+    group_pages: list[tuple[Builder, str, int]]
+
+
 @dataclass(eq=False)
 class Sheet:
     """The page being built, and what every builder printing on it shares.
@@ -588,10 +615,17 @@ class Sheet:
         marks: The marks so far, in paint order.
         emitted: The bands those marks came from, in the order placed.
         fragments: What each balanced frame was given since the page opened.
+        begun: How many pages the sheet has begun, the one being built
+            among them.  Unlike ``PAGE_NUMBER`` it never repeats, which
+            it can where a page is left out or a child numbers its own.
         placed_on: The page the last band was committed to, the first
-            before any has been: a band that fits nowhere is carried from it once.
+            before any has been, as ``begun`` counted it: a band that
+            fits nowhere is carried from it once.
         column_number: ``COLUMN_NUMBER``: 1 on a new page,
             and one more at each column break on it.
+        opened: How the page began, once one has.
+        drawn: Whether a band placed on the page has drawn anything,
+            which its headers and footers do not count towards.
 
     """
 
@@ -601,8 +635,11 @@ class Sheet:
     marks: list[Mark] = field(default_factory=list)
     emitted: list[Emitted] = field(default_factory=list)
     fragments: dict[Frame, Fragment] = field(default_factory=dict)
+    begun: int = 0
     placed_on: int = 1
     column_number: int = 1
+    opened: Opened | None = None
+    drawn: bool = False
 
 
 @dataclass(frozen=True)
@@ -730,7 +767,7 @@ class Builder:
                 footer=self.nesting.footer,
                 path=self.nesting.path,
             )
-            self.sheet = Sheet(page, self.paper, placed_on=first_page)
+            self.sheet = Sheet(page, self.paper)
             self.sheet.owners[page] = self
         else:
             self.sheet = self.host.sheet
@@ -966,6 +1003,7 @@ class Builder:
             if title is not None:
                 self.place(title, root.outer, self.walk(title, root), last=True)
             return
+        self.sheet.opened = Opened(False, len(self.document.targets), [])
         self.new_page()
         if title is not None and title.swapheader:
             self.swapped_title(title)
@@ -987,6 +1025,13 @@ class Builder:
         So its summary may take the strip that footer would have,
         and the columns come off as soon as any of it is on the page.
 
+        A last page that no band has drawn on is left out rather than
+        finished, and every deferral still waiting resolves all the same:
+        doc/layout.md#pages.  Only the report's own last page is kept,
+        where the document has no page before it.  A subreport's cannot
+        tell, since its host may yet add pages or leave them all out,
+        and the report's last page is still to come either way.
+
         """
         self.close(0)
         self.settle_columns(self.own if self.host is not None else None)
@@ -1005,6 +1050,10 @@ class Builder:
         if self.host is not None:
             self.resolve(None)
             self.ungraft()
+            return
+        if not self.sheet.drawn and (self.depth > 0 or self.pages):
+            self.drop_page()
+            self.footers([], None, self.chain())
             return
         self.footers(self.frames(), None, self.chain())
         self.close_page()
@@ -1747,7 +1796,7 @@ class Builder:
                     measured = self.cut(measured, cut, frame)
                     whole = False
                     continue
-            if self.context.page_number == self.sheet.placed_on:
+            if self.sheet.begun == self.sheet.placed_on:
                 # Only another page's headers can make more room: every
                 # column left on this one begins no higher than this one.
                 self.eject(frame, "page", fold if whole else None)
@@ -1838,6 +1887,8 @@ class Builder:
         Its columns come off the host's frame once any of its summary
         is committed, so no eject after that draws their footer over it.
 
+        A band that draws anything makes the page one that is not empty.
+
         Args:
             measured: What measuring the band produced.
             frame: The frame it goes in.
@@ -1848,7 +1899,8 @@ class Builder:
         start = self.emit(measured, frame, frame.x, down, overflowed)
         self.record(frame, start, down, measured.height)
         frame.advance(round_points(down + measured.height))
-        self.sheet.placed_on = self.context.page_number
+        self.sheet.placed_on = self.sheet.begun
+        self.drew(measured)
         for builder in self.chain():
             builder.begun(builder.beginning)
         if self.grafted is not None and self.grafted.ending:
@@ -1909,6 +1961,20 @@ class Builder:
             if deferral.scope == COLUMN:
                 self.left_alone(frame)
         return start
+
+    def drew(self, measured: Measurement) -> None:
+        """Note a band placed on the page, and whether it drew anything.
+
+        doc/layout.md#pages: a page is not empty once one has.
+        A header or a footer does not count, and nor does a band
+        with no marks and no outline entry.
+
+        Args:
+            measured: The band.
+
+        """
+        if measured.marks or measured.outline is not None:
+            self.sheet.drawn = True
 
     def resolve(self, scopes: list[Scope] | None) -> None:
         """Set the values of the deferrals whose scopes have just ended.
@@ -2066,14 +2132,14 @@ class Builder:
         for one in folds:
             one.undo()
         self.left_alone(frame)
-        self.end_page()
+        self.end_page(leaving=True)
         first = 1 if subreport.ownpageno else self.context.page_number + 1
         child = Builder(self.build, nested(None, None, first))
         child.invocation()
-        resumed = self.context.page_number + 1
+        resumes_on = self.context.page_number + 1
         if not subreport.ownpageno:
-            resumed = child.context.page_number + 1
-        self.start_page(resumed)
+            resumes_on = child.context.page_number + 1
+        self.start_page(resumes_on, resumed=True)
         for one in folds:
             one.redo()
 
@@ -2109,6 +2175,7 @@ class Builder:
         assert measured is not None
         if fits(measured.height, window.height):
             self.emit(measured, page, page.x, paper.top)
+            self.drew(measured)
             page.outer_top = round_points(paper.top + measured.height)
             for frame in self.frames():
                 frame.lead = measured.height
@@ -2145,7 +2212,7 @@ class Builder:
             return
         self.ejects(section, page)
         measured = self.measure(section, page, walk)
-        placed = self.context.page_number == self.sheet.placed_on
+        placed = self.sheet.begun == self.sheet.placed_on
         if not page.accepts(measured.height) and placed:
             self.eject(page, "page", None)
             measured = self.measure(section, page, walk)
@@ -2155,6 +2222,7 @@ class Builder:
             return
         down = round_points(page.outer_bottom - measured.height)
         self.emit(measured, page, page.x, down)
+        self.drew(measured)
         page.advance(page.outer_bottom)
         page.outer_bottom = down
         page.bottom = round_points(down - page.reserved_footer)
@@ -2259,27 +2327,51 @@ class Builder:
         that is still opening does not count the page it is leaving:
         its run begins on the page its first band lands on.
 
-        """
-        self.end_page()
-        self.start_page(self.context.page_number + 1)
+        A page the host resumed on that no band has drawn on is left out,
+        and the page after it is still the one the host resumes on.
 
-    def end_page(self) -> None:
+        """
+        dropped = self.end_page()
+        self.start_page(self.context.page_number + 1, resumed=dropped)
+
+    def end_page(self, *, leaving: bool = False) -> bool:
         """End the page: its footers, its scopes, and its marks.
 
         The first half of a page eject, and all of it that comes before
         a subreport with pages of its own, which the page ends for.
 
+        An empty page -- one no band has drawn on -- is left out instead,
+        where it is one a host resumed on after a subreport with pages
+        of its own, and where ``leaving`` says that any empty page is:
+        doc/layout.md#pages.  It gets no footer, and its column's scopes
+        end all the same.
+
+        Args:
+            leaving: Whether the page is left out wherever it is empty,
+                as it is where a subreport with pages of its own ends it.
+
+        Returns:
+            Whether the page was left out.
+
         """
         chain = self.chain()
-        self.settle_columns()
-        self.footers(self.frames(), [COLUMN, PAGE], chain)
+        sheet = self.sheet
+        assert sheet.opened is not None
+        dropped = not sheet.drawn and (leaving or sheet.opened.resumed)
+        if dropped:
+            self.drop_page()
+        else:
+            self.settle_columns()
+            self.footers(self.frames(), [COLUMN, PAGE], chain)
         for builder in chain:
             builder.context.column_count = 0
             builder.variables.clear("column")
             builder.variables.iterate("column")
-        self.close_page()
+        if not dropped:
+            self.close_page()
+        return dropped
 
-    def start_page(self, page_number: int) -> None:
+    def start_page(self, page_number: int, *, resumed: bool = False) -> None:
         """Start the next page: its number, its scopes, and its headers.
 
         The second half of a page eject, and the page a
@@ -2287,8 +2379,11 @@ class Builder:
 
         Args:
             page_number: Its ``PAGE_NUMBER``.
+            resumed: Whether it is a page the host resumes on,
+                which is left out if it ends empty, whatever ends it.
 
         """
+        advanced: list[tuple[Builder, str, int]] = []
         for builder in self.chain():
             context = builder.context
             context.page_number = page_number
@@ -2297,9 +2392,49 @@ class Builder:
             builder.variables.iterate("page")
             for run in builder.runs:
                 if not run.opening:
-                    context.group_pages[builder.name(run)] += 1
+                    name = builder.name(run)
+                    context.group_pages[name] += 1
+                    advanced.append((builder, name, context.group_pages[name]))
+        targets = len(self.document.targets)
+        self.sheet.opened = Opened(resumed, targets, advanced)
         self.new_page()
         self.open_frames()
+
+    def drop_page(self) -> None:
+        """Leave out an empty page: one that no band has drawn on.
+
+        doc/layout.md#pages: its number is not used.  ``PAGE_NUMBER`` goes
+        back by one, and so does each ``X_PAGE_NUMBER`` the page advanced
+        and no break has started again since, so the page that follows
+        takes the number this one had.  What its headers registered goes
+        with their marks: their deferrals, and the outline entries their
+        xrefs named.  A band that drew nothing registered nothing.
+        The scopes the page began stay begun, and what was counted
+        on it stays counted.
+
+        A group run whose first band was placed on the page, which drew
+        nothing, is opening again: it is any run that has begun and is not
+        one whose ``X_PAGE_NUMBER`` the page advanced.  So the page that
+        follows is not its second, and its number is 1 there.
+
+        """
+        opened = self.sheet.opened
+        assert opened is not None
+        targets = self.document.targets
+        for name in list(targets)[opened.targets :]:
+            del targets[name]
+        for builder in self.chain():
+            builder.deferred.drop(len(self.pages))
+            builder.context.page_number -= 1
+        carried: set[tuple[Builder, str]] = set()
+        for builder, name, advanced in opened.group_pages:
+            if builder.context.group_pages[name] == advanced:
+                builder.context.group_pages[name] = advanced - 1
+                carried.add((builder, name))
+        for builder in self.chain():
+            for run in builder.runs:
+                if (builder, builder.name(run)) not in carried:
+                    run.opening = True
 
     def close_page(self) -> None:
         """Add the page being built to the document.
@@ -2438,6 +2573,8 @@ class Builder:
         sheet.marks = []
         sheet.emitted = []
         sheet.fragments = {}
+        sheet.drawn = False
+        sheet.begun += 1
         paper = sheet.paper
         page = sheet.page
         page.x = paper.left
