@@ -46,7 +46,15 @@ from pathlib import Path
 
 from sr.errors import BuildWarning, FontError
 from sr.expr.values import quote
-from sr.fonts.face import Face, Origin, build, faces_in, open_face, read_bytes
+from sr.fonts.face import (
+    Face,
+    Origin,
+    UnreadableFont,
+    build,
+    faces_in,
+    open_face,
+    read_bytes,
+)
 from sr.fonts.hostenum import (
     Catalog,
     Entry,
@@ -398,6 +406,8 @@ class Resolver:
 
         A face still refused after :meth:`retake` is recorded on the kept
         table, and later builds pass it over without opening it.
+        A file that would not read is not recorded: that may pass,
+        and nothing in a stamp moves when it does.
 
         Args:
             font: The node, for the style it declares.
@@ -417,7 +427,7 @@ class Resolver:
             except FontError as refused:
                 if self.retake():
                     return self.from_host(font, family, step)
-                if self.kept:
+                if self.kept and not isinstance(refused, UnreadableFont):
                     table.refuse(entry.origin, str(refused))
                 self.refused.append(str(refused))
                 continue

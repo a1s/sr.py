@@ -27,6 +27,7 @@ import pytest
 from fontTools.ttLib import TTCollection, TTFont
 
 from sr.errors import FontError, NodePath
+from sr.fonts import face as face_module
 from sr.fonts.face import Face, Origin, build
 from sr.fonts.hostenum import Catalog, Source, enumerate_faces
 from sr.fonts.resolve import ALIASES, STEPS, Resolver, aliases_for, regular, tidy
@@ -398,6 +399,60 @@ def test_a_damaged_face_costs_one_enumeration_and_not_one_per_build(
     assert len(enumerations) == 2
     assert second.diagnostics == first.diagnostics
     assert [one for one in second.diagnostics if "no character map" in one]
+
+
+def renamed(family: str) -> bytes:
+    """Return Go Regular under another family name.
+
+    Args:
+        family: The name to give it, as name IDs 1 and 16.
+
+    """
+    face = TTFont(FONTS / "Go-Regular.ttf")
+    for record in face["name"].names:
+        if record.nameID in (1, 16):
+            record.string = family
+    buffer = io.BytesIO()
+    face.save(buffer)
+    return buffer.getvalue()
+
+
+def test_a_file_that_would_not_read_is_not_remembered(
+    tmp_path: Path,
+    unmapped_bytes: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The first build spends its enumeration on the damaged bold face,
+    # and then meets a file held open without sharing.  That passes,
+    # and nothing in a stamp moves when it does, so the next build
+    # must open the file again rather than take the refusal as known.
+    sources = unmapped_machine(tmp_path / "fonts", unmapped_bytes)
+    other = tmp_path / "fonts" / "Other-Regular.ttf"
+    other.write_bytes(renamed("Other"))
+    monkeypatch.setattr(
+        "sr.fonts.resolve.host_sources",
+        lambda platform: sources,
+    )
+    monkeypatch.setattr(
+        "sr.fonts.resolve.substitute_candidates",
+        lambda platform: ((FONTS / "Go-Bold.ttf").as_posix(),),
+    )
+    held = {other}
+    read = face_module.read_bytes
+
+    def guarded(path: Path) -> bytes:
+        if path in held:
+            refused = PermissionError(13, "Permission denied")
+            raise face_module.cannot_read(path, refused)
+        return read(path)
+
+    monkeypatch.setattr(face_module, "read_bytes", guarded)
+    first = Resolver()
+    assert not first.resolve(font(typeface="Go", bold=True)).face.bold
+    assert first.resolve(font(typeface="Other")).step == "substitute"
+    held.clear()
+    found = Resolver().resolve(font(typeface="Other"))
+    assert (found.step, found.face.family) == ("host", "Other")
 
 
 # -- step 3, the aliases ----------------------------------------------

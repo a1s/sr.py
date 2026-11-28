@@ -79,6 +79,7 @@ __all__ = [
     "Description",
     "Face",
     "Origin",
+    "UnreadableFont",
     "UnsupportedFont",
     "describe",
     "faces_in",
@@ -102,6 +103,17 @@ class UnsupportedFont(FontError):
     every other unsupported format :func:`sniff` says so from the first
     bytes.  :data:`BITMAP_SFNT` cannot be told that way, so it says so
     by its class instead.
+
+    """
+
+
+class UnreadableFont(FontError):
+    """A font file that would not open or read, as opposed to a broken one.
+
+    A state of the machine that may pass: a file held open
+    without sharing, or a share that dropped out.
+    Nothing in a stamp moves when it does, so a refusal of this kind
+    is never kept past the build that met it.
 
     """
 
@@ -384,7 +396,7 @@ def read_bytes(path: Path) -> bytes:
         path: The file.
 
     Raises:
-        FontError: The file could not be read.
+        UnreadableFont: The file could not be read.
 
     """
     try:
@@ -393,7 +405,7 @@ def read_bytes(path: Path) -> bytes:
         raise cannot_read(path, refused) from None
 
 
-def cannot_read(path: Path, refused: OSError) -> FontError:
+def cannot_read(path: Path, refused: OSError) -> UnreadableFont:
     """Return the refusal for a file that would not open or read.
 
     Args:
@@ -402,7 +414,7 @@ def cannot_read(path: Path, refused: OSError) -> FontError:
 
     """
     reason = refused.strerror or refused
-    return FontError(f"cannot read {near(path).as_posix()}: {reason}")
+    return UnreadableFont(f"cannot read {near(path).as_posix()}: {reason}")
 
 
 class Bounded:

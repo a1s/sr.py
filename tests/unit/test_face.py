@@ -15,6 +15,7 @@ from sr.fonts.face import (
     LATIN1,
     Description,
     Origin,
+    UnreadableFont,
     UnsupportedFont,
     describe,
     faces_in,
@@ -312,6 +313,20 @@ def test_a_collection_within_the_limit_is_read(collection: Path) -> None:
 def test_a_file_that_is_not_there_is_a_font_error(tmp_path: Path) -> None:
     with pytest.raises(FontError, match="cannot read"):
         open_face(tmp_path / "absent.ttf")
+
+
+def test_a_file_that_will_not_read_is_told_from_a_broken_one(
+    tmp_path: Path,
+) -> None:
+    # The first may pass, and the second will not until the file changes,
+    # so only the second is worth remembering past the build that met it.
+    with pytest.raises(UnreadableFont):
+        open_face(tmp_path / "absent.ttf")
+    path = tmp_path / "broken.ttf"
+    path.write_bytes(b"\x00\x01\x00\x00" + b"\x00" * 20)
+    with pytest.raises(FontError) as refused:
+        open_face(path)
+    assert not isinstance(refused.value, UnreadableFont)
 
 
 def test_a_file_that_is_not_a_font_is_a_font_error(tmp_path: Path) -> None:

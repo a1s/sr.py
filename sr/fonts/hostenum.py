@@ -358,6 +358,8 @@ class Catalog:
         A build that finds a face will not open enumerates again to be
         sure, and records a face that still will not open here, so that
         the builds after it pass the face over without that enumeration.
+        Only a face refused for its contents is recorded, never a file
+        that would not read.
 
         Args:
             origin: The face.
