@@ -50,6 +50,8 @@ after, so that no value is counted twice and none is lost to a reset
 the eject fired: doc/layout.md#rollback.  A group title's fold is a band's
 fold like a detail's, which is why a group opening at the top of a page
 it was pushed onto counts its variables on that page and not the one before.
+Where no title prints, the run keeps the fold until its first band is
+placed, and every eject before then rolls it back with the band's own.
 
 A deferred field reaches the page as its placeholder, and is
 registered as its band is placed: committed, or drawn as a header,
@@ -312,6 +314,9 @@ class Run:
             a band inside it.  An eject then does not advance its page
             number, since the run begins on the page that band lands on.
         tailed: Whether the current run has had its ``mintailrows`` test.
+        fold: Its group-scoped fold while it is opening, where no title
+            prints to carry it: an eject then rolls it back as it rolls
+            back a title's, so the run counts on the page it begins on.
 
     """
 
@@ -320,6 +325,7 @@ class Run:
     key: Any = None
     opening: bool = False
     tailed: bool = False
+    fold: Fold | None = None
 
 
 @dataclass
@@ -1278,7 +1284,7 @@ class Builder:
         """Note that a band of the new record is on the page.
 
         An eject is built as any other from here on, and the runs
-        the band belongs to have begun on this page.
+        the band belongs to have begun on this page, with their folds.
 
         Args:
             runs: The runs it begins.
@@ -1287,6 +1293,7 @@ class Builder:
         self.outgoing = None
         for run in runs:
             run.opening = False
+            run.fold = None
 
     def open(self, level: int, index: int) -> None:
         """Open the groups from ``level`` in, outermost first.
@@ -1319,6 +1326,8 @@ class Builder:
         )
         if self.ahead is None:
             self.keep_together(run, position, index, printing, fold)
+            if not printing:
+                run.fold = fold
         if title is not None:
             self.beginning = self.runs[: position + 1]
             self.place(
@@ -2159,8 +2168,8 @@ class Builder:
             child = Builder(self.build, nested(self, frame, self.context.page_number))
             child.invocation()
             return
-        folds = [one.pending for one in self.chain() if one.pending is not None]
-        for one in folds:
+        folds = self.rolled()
+        for one in reversed(folds):
             one.undo()
         self.left_alone(frame)
         self.end_page(leaving=True)
@@ -2264,6 +2273,29 @@ class Builder:
 
     # -- ejects -----------------------------------------------------------
 
+    def rolled(self, fold: Fold | None = None) -> list[Fold]:
+        """Return the folds an eject rolls back, in the order they were applied.
+
+        doc/layout.md#rollback: in each report printing on the sheet,
+        the folds of its runs that are still opening with no title
+        to carry them, then the fold of its band that is not placed yet,
+        and last the fold of the band that causes the eject.  The eject
+        undoes them in the reverse order, since each was taken with the
+        ones before it in, and applies them again in this one.
+
+        Args:
+            fold: The folds of the band that causes the eject, if any.
+
+        """
+        folds: list[Fold] = []
+        for builder in self.chain():
+            folds += [run.fold for run in builder.runs if run.fold is not None]
+            if builder.pending is not None:
+                folds.append(builder.pending)
+        if fold is not None:
+            folds.append(fold)
+        return folds
+
     def eject(
         self,
         frame: Frame,
@@ -2285,6 +2317,7 @@ class Builder:
         The walk goes on into the host's frames from an inline subreport's,
         and the host bands whose negative-seq subreports are running
         roll back with the band, since none of them is placed yet.
+        So do the folds of the runs still opening, :meth:`rolled` says.
 
         Args:
             frame: The frame of the band that triggered it.
@@ -2296,10 +2329,8 @@ class Builder:
                 except an `eject` node's without a ``require``.
 
         """
-        folds = [one.pending for one in self.chain() if one.pending is not None]
-        if fold is not None:
-            folds.append(fold)
-        for one in folds:
+        folds = self.rolled(fold)
+        for one in reversed(folds):
             one.undo()
         ejecting: Frame | None = frame
         if kind == "column":

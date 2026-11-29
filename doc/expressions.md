@@ -922,7 +922,8 @@ values of the records before it and not its own.
 A detail section that turns out not to fit and is deferred to the next frame has
 its variable fold rolled back and reapplied after the eject, so a value is never
 counted twice. A group `title` that moves to the next frame takes its group's
-iteration with it in the same way; see [rollback](layout.md#rollback).
+iteration with it in the same way, and where no title prints, the first band
+of the group's run does; see [rollback](layout.md#rollback).
 
 ### The report boundary
 

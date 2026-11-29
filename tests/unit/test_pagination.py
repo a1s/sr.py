@@ -288,6 +288,47 @@ def test_a_second_eject_at_a_group_break_reads_its_own_page(
     ]
 
 
+@pytest.mark.parametrize(
+    "title",
+    ["", band("title", shown("T"), 'height=6 printwhen="False"')],
+    ids=["no-title", "hidden-title"],
+)
+def test_a_run_with_no_title_counts_on_the_page_it_begins_on(
+    tmp_path: Path, title: str
+) -> None:
+    """doc/layout.md#rollback: the group fold goes with the run's first band.
+
+    No title prints to carry the second run's fold, and its first row
+    ejects.  The fold is rolled back around the eject, so the first page's
+    footer agrees with the summary above it, and the second run counts
+    on the page its row lands on.
+
+    """
+    folds = (
+        '  variable "runs" expr="1" calc="sum" iter="group" itergrp="A"\n'
+        '  variable "pr" expr="1" calc="sum" iter="group" itergrp="A"'
+        ' reset="page"\n'
+    )
+    detail = 'eject type="page" when="ITEM_NUMBER == 3"; ' + said(
+        "'r%d %s %s' % (ITEM_NUMBER, runs, pr)"
+    )
+    printout = built(
+        tmp_path,
+        band("footer", said("'F %d %s %s' % (ITEM_NUMBER, runs, pr)"), "height=6")
+        + group(
+            *([title] if title else []),
+            band("summary", said("'S %s %s' % (runs, pr)"), "height=6"),
+            band("detail", detail, "height=20"),
+        ),
+        keyed(1, 1, 2),
+        members=GROUP + folds,
+    )
+    assert pages(printout) == [
+        ["r1 1 1", "r2 1 1", "S 1 1", "F 2 1 1"],
+        ["r3 2 1", "S 2 1", "F 3 2 1"],
+    ]
+
+
 def test_every_page_has_its_header_and_footer(tmp_path: Path) -> None:
     printout = built(
         tmp_path,
