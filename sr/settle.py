@@ -98,8 +98,9 @@ def parameter_values(
     Raises:
         UnknownParameter: A name is not declared.
         ParameterError: A value given as text will not parse.
-        BuildError: A value is missing, or a ``defaultexpr``
-            will not evaluate or is not of the declared type.
+        BuildError: A value is missing,
+            a ``defaultexpr`` will not evaluate,
+            or its value is not of the declared type.
 
     """
     declared = declared_parameters(report, params)
@@ -132,10 +133,8 @@ def declared_parameters(
     for name in params:
         if name not in declared:
             known = ", ".join(sorted(declared)) or "none"
-            raise UnknownParameter(
-                name,
-                f"the template declares no such parameter; it declares: {known}",
-            )
+            problem = "the template declares no such parameter"
+            raise UnknownParameter(name, f"{problem}; it declares: {known}")
     return declared
 
 
@@ -144,8 +143,8 @@ def parsing(parameter: Parameter, text: str) -> Callable[[], Any]:
 
     Args:
         parameter: The declaration.
-        text: The value as the caller spelled it, on a command line
-            or in ``Options.params``.
+        text: The value as the caller spelled it,
+            on a command line or in ``Options.params``.
 
     Raises:
         ParameterError: When called, if the text will not parse.

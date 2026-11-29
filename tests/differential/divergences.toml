@@ -1237,19 +1237,20 @@ id = "datetime-no-offset"
 summary = "a datetime given as RFC 3339 text with no offset is read in UTC here; the reference refuses it"
 reason = """\
 doc/template.md said that a host `datetime` with no zone is read in UTC \
-"as text with no offset is", but both engines refused text with no \
-offset, in a record's member and in a parameter alike.  A program that \
-holds a time with no zone, as a database column often does, writes it \
-out that way, and had to append a `Z` to every value it passed.  \
-doc/template.md#parameter-values-as-text now reads a `datetime` with no \
-`format` of its own as RFC 3339 with the offset optional, and one that \
-leaves it off in UTC, which is what the sentence promised.  A `format` \
-a node gives is read as it is written.  The check takes the probe's \
-parameter here, as the build does, and the reference refuses it there \
-too.  It is a decision rather than a defect, and the reference is the \
-side that changes.\
+"as text with no offset is", but both engines refused text with no offset, \
+in a record's member and in a parameter alike.  A program that holds a time \
+with no zone, as a database column often does, writes it out that way, \
+and had to append a `Z` to every value it passed.  \
+doc/template.md#parameter-values-as-text now reads a `datetime` \
+with no `format` of its own as RFC 3339 with the offset optional, \
+and one that leaves it off in UTC, which is what the sentence promised.  \
+A `format` a node gives is read as it is written.  \
+The check takes the probe's parameter here, as the build does, \
+and the reference refuses it there too.  \
+It is a decision rather than a defect, \
+and the reference is the side that changes.\
 """
-ticket = "0.3.0: time text with no offset, template.md#parameter-values-as-text"
+ticket = "0.3.0: no offset, template.md#parameter-values-as-text"
 since = "2026-11-28"
 affects = [
     "probe/records/datetime-no-offset",

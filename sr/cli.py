@@ -988,8 +988,8 @@ def parameters_given(report: Report, params: dict[str, str]) -> list[str]:
 def flagged(refused: ParameterError) -> str:
     """Return a refused parameter value as the ``--param`` it came from.
 
-    The library names the parameter the way the template does.  Here
-    the value came from a flag, and the flag is what to find and fix.
+    The library names the parameter the way the template does.
+    Here the value came from a flag, and the flag is what to find and fix.
 
     Args:
         refused: What the library raised.

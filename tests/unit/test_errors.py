@@ -8,6 +8,8 @@ were read off the reference binary rather than guessed.
 
 from __future__ import annotations
 
+import pickle
+
 import pytest
 
 from sr.errors import (
@@ -18,9 +20,11 @@ from sr.errors import (
     Diagnostics,
     Location,
     NodePath,
+    ParameterError,
     SrError,
     Step,
     TemplateError,
+    UnknownParameter,
 )
 
 
@@ -104,6 +108,33 @@ def test_a_bad_value_carries_the_message_and_nothing_else() -> None:
     refused = BadValue('bad dimension "12px"')
     assert isinstance(refused, SrError)
     assert str(refused) == 'bad dimension "12px"'
+
+
+@pytest.mark.parametrize("kind", [ParameterError, UnknownParameter])
+def test_a_parameter_error_pickles(kind: type[ParameterError]) -> None:
+    # A process pool pickles what a worker raises.
+    # An error that will not come back breaks the pool,
+    # and never reaches the caller.
+    problem = "not a datetime: 'yesterday'"
+    pickled = pickle.dumps(kind("stamp", problem))
+    back = pickle.loads(pickled)  # noqa: S301 -- the bytes are ours
+    assert type(back) is kind
+    assert (back.name, back.problem) == ("stamp", problem)
+    assert str(back) == f"parameter 'stamp': {problem}"
+
+
+def test_a_template_error_pickles_with_its_diagnostics() -> None:
+    found = (
+        Diagnostic("required", Location(file="t.kdl", line=4, prop="size")),
+        Diagnostic("unknown node"),
+    )
+    refused = TemplateError(found)
+    pickled = pickle.dumps(refused)
+    back = pickle.loads(pickled)  # noqa: S301 -- the bytes are ours
+    assert type(back) is TemplateError
+    assert back.diagnostics == found
+    assert str(back) == str(refused)
+    assert str(back).splitlines()[1] == "unknown node"
 
 
 def test_a_collector_names_the_file_for_every_diagnostic() -> None:

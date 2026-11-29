@@ -293,6 +293,16 @@ class TemplateError(SrError):
         self.diagnostics = diagnostics
         super().__init__("\n".join(str(one) for one in diagnostics))
 
+    def __reduce__(self) -> tuple[object, ...]:
+        """Return how pickle makes this error again.
+
+        An exception is made again from its ``args``,
+        and this one's are the joined message, not the diagnostics.
+        Made from the message, it would join the message's characters.
+
+        """
+        return type(self), (self.diagnostics,), self.__dict__
+
 
 class BuildError(SrError):
     """A run that failed while the document was being built.
@@ -350,10 +360,11 @@ class RenderError(SrError):
 class ParameterError(BuildError):
     """A value the caller gave a parameter that the build refuses.
 
-    The message names the parameter the way the template does, since
-    a library caller gives its values in ``Options.params`` and not
-    on a command line.  The command line names the ``--param`` the
-    value came from instead, from :attr:`name` and :attr:`problem`.
+    The message names the parameter the way the template does,
+    since a library caller gives its values in ``Options.params``
+    and not on a command line.
+    The command line names the ``--param`` the value came from instead,
+    out of :attr:`name` and :attr:`problem`.
 
     """
 
@@ -368,6 +379,17 @@ class ParameterError(BuildError):
         self.name = name
         self.problem = problem
         super().__init__(f"parameter {name!r}: {problem}")
+
+    def __reduce__(self) -> tuple[object, ...]:
+        """Return how pickle makes this error again.
+
+        An exception is made again from its ``args``,
+        and this one's are the message alone, not what it was made from.
+        A process pool pickles what a worker raises,
+        so without this the caller would get a broken pool instead.
+
+        """
+        return type(self), (self.name, self.problem), self.__dict__
 
 
 class UnknownParameter(ParameterError):
