@@ -465,22 +465,26 @@ In both, the names resolve as they do anywhere else. Specifically:
   [unspecified](expressions.md#between-a-groups-runs) values between its
   runs, and the last page's footers come after every group's last run.
 
-**At a group break** an eject can end the page, or the column, that the
-runs which ended are on, and begin the one the new runs start on. That is
-so while nothing of the new record has been placed: an eject a keep-together
-rule causes as a group opens, one of its title's `eject` nodes, the title
-not fitting, and for a group whose title does not print, the first detail
-band not fitting or one of its `eject` nodes. So is the end of the page
-that a [subreport with pages of its own](#pages) makes when it runs before
-one of those bands, with a negative `seq`. Such an eject's footers are
-built against the context the break's summaries were built in: `THIS` and
-`ITEM_NUMBER` are the previous record's, every group of the break reads
-as its ended run left it, and every variable holds what it held then.
-Its headers are built against the new record, with every group of the
-break at the start of its new run: `_COUNT` at 0, `_PAGE_NUMBER` at 1,
-and the variables it resets reset. As in the headers of any eject a band
-causes, the band's own fold is not in them yet: a group's `iter="group"`
-fold goes with its title, and is counted on the page the title lands on.
+**Before anything of a record is placed** an eject can end the page,
+or the column, that the records before it are on, and begin the one the
+record starts on. That is so from when the record enters the record loop
+until a band of it has been placed: its `detail` band not fitting, one of
+that band's `eject` nodes, or a
+[`mintailrows`](#group-minrows-and-mintailrows) rule moving it on, and at
+a group break, an eject a keep-together rule causes as a group opens, one
+of its title's `eject` nodes, or the title not fitting. So is the end of
+the page that a [subreport with pages of its own](#pages) makes when it
+runs before one of those bands, with a negative `seq`. Such an eject's
+footers are built against the context from before the record entered
+the loop: `THIS` and `ITEM_NUMBER` are the previous record's, and every
+variable holds what it held then. At a group break that is the context
+the break's summaries were built in, and every group of the break reads
+as its ended run left it. The eject's headers are built against the new
+record, and at a group break with every group of the break at the start
+of its new run: `_COUNT` at 0, `_PAGE_NUMBER` at 1, and the variables it
+resets reset. As in the headers of any eject a band causes, the band's
+own fold is not in them yet: a group's `iter="group"` fold goes with its
+title, and is counted on the page the title lands on.
 
 Once a band of the new record has been placed, an outer group's title for
 one, an eject is built as any other, and a group of the break that has not
@@ -497,9 +501,9 @@ of a page the `title` fills, and the deferred values those bands register;
 the `init` that seeds every variable at the start of the report, and again
 at any reset before the loop; and the fold of an `iter="report"` variable.
 It also covers the footers of an eject that the first record's bands cause
-before any of them is placed, which are built against the context from
-before that record entered the loop. So the first page's header can name
-a field of the first record without a guard.
+before any of them is placed, which, as for any record, are built against
+the context from before that record entered the loop. So the first page's
+header can name a field of the first record without a guard.
 
 Only those two names read ahead, with the fields `THIS` carries. No counter
 has counted the record and no row of it has been folded in, so a variable
@@ -1433,7 +1437,8 @@ For each record, in this order:
    in an outer group's summary or title, is
    [unspecified](expressions.md#between-a-groups-runs). An eject in
    steps 5 and 6 before anything of the new record has been placed
-   is built on both sides of the break; see
+   builds its footers against the previous record, and its headers
+   against the new one, with or without a break; see
    [what a header or footer sees](#what-a-header-or-footer-sees).
 6. Iterate `item`-scoped variables; then, where the `detail` band prints,
    `detail`-scoped variables; then place the `detail` band.
@@ -1586,11 +1591,11 @@ where two engines could otherwise disagree.
 - **An eject resolves after its footers**, which is step 2 of the
   [sequence](#sequence), so a deferral in a footer resolves with the
   scope that footer closes. `FINAL` then reads what the footers read.
-  A page that ends at a group break, with nothing of the new record on
-  it, is built against the context the break's summaries were built
-  in, as [what a header or footer sees](#what-a-header-or-footer-sees)
-  says, and so is its `FINAL`: `FINAL.THIS` is the record the page
-  ends with, and the group's names are the run that ended.
+  A page that ends before anything of a record is on it is built
+  against the context from before that record entered the loop, as
+  [what a header or footer sees](#what-a-header-or-footer-sees) says,
+  and so is its `FINAL`: `FINAL.THIS` is the record the page ends
+  with, and at a group break the group's names are the run that ended.
 - **Every eject ends a column**, in whichever frame it happens.
   A `column` deferral outside any frame with columns, in a page
   header say, resolves at the first column eject on its page,
@@ -1833,9 +1838,9 @@ counters, `PAGE_COUNT` and `COLUMN_COUNT` among them, start again with the
 host's page and column.
 
 A band the child commits is something of the host band's on the page. So a host
-band at a group break, with nothing of its new record placed yet, has begun its
-new runs once the child commits a band: a page the child ends after that ends
-the new runs, and its footers are built against the new record, per
+band with nothing of its record placed yet has that record on the page once the
+child commits a band: a page the child ends after that has its footers built
+against the host's new record, and at a group break it ends the new runs, per
 [what a header or footer sees](#what-a-header-or-footer-sees).
 
 It may open a `columns` block. That reserves a frame inside the host's rather

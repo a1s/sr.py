@@ -11,8 +11,9 @@
 //   * a deferral in a detail row of the group resolves with the group,
 //     so every row of a run reads the `REPORT_COUNT` its run ends with;
 //   * a `page` deferral in the header reads the page as it ends, `THIS`
-//     included: the fifth record on page 1, whose detail did not fit and
-//     is the record the page ended at, and the last record on page 2;
+//     included: the fourth record on page 1, the last whose detail is on
+//     it, and the last record on page 2.  The reference reads the fifth
+//     on page 1, whose detail did not fit there;
 //   * one in the report's title is the first page's;
 //   * a group deferral in a page footer resolves at that group's break,
 //     where page 1's reads the run it was placed in;

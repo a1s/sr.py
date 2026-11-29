@@ -28,9 +28,10 @@ holds it apart, and ``THIS`` reads it until there is a current record.
 5. The `item`-scoped variables fold, then, where the detail prints,
    the `detail`-scoped ones, and the detail band is placed.
 
-An eject at a break, before anything of the new record is on the page,
-ends the page of the runs that ended: its footers are built against
-the context the summaries were built in, and its headers against
+An eject before anything of the new record is on the page ends the page
+of the records before it, with or without a break: its footers are built
+against the context from before the record entered the loop, which at
+a break is the one the summaries were built in, and its headers against
 the new record, per doc/layout.md#what-a-header-or-footer-sees.
 
 Every band goes through doc/layout.md#measure-decide-commit, and deciding
@@ -792,8 +793,8 @@ class Builder:
         self.deferred = Register()
         self.previous: tuple[Record, int] | None = None
         self.ahead: Ahead | None = None
-        # What a footer at a group break is built against, until a band
-        # of the new record is committed, and the runs such a band begins.
+        # What a footer is built against until a band of the new record
+        # is committed, and the runs such a band begins.
         self.outgoing: tuple[Any, ...] | None = None
         self.beginning: list[Run] = []
         self.pending: Fold | None = None
@@ -1133,7 +1134,7 @@ class Builder:
             self.close(breaking)
         for run, key in zip(self.runs, keys, strict=True):
             run.key = key
-        if breaking is not None and self.ahead is None:
+        if self.ahead is None:
             self.outgoing = self.state()
         self.context.record = record
         self.context.item_number = index + 1
@@ -2751,9 +2752,11 @@ class Builder:
         ``VERTICAL_POSITION`` is how far the column was filled, and
         ``VERTICAL_SPACE`` the strip reserved for the footer.
 
-        At a group break, with nothing of the new record on the page yet,
-        the outgoing context is the one the break's summaries were built
-        in: the page ends the runs that ended.
+        With nothing of the new record on the page yet, the outgoing
+        context is the one from before it entered the record loop,
+        which at a group break is the one the break's summaries were
+        built in: the page ends the records before it, and the runs
+        that ended.
 
         The scopes the eject ends resolve after the footers,
         since each footer is placed in the scope it closes,
@@ -2773,10 +2776,10 @@ class Builder:
         """
         for frame in reversed(frames):
             owner = self.owner(frame)
-            with owner.before_the_break():
+            with owner.before_the_record():
                 owner.build_footer(frame)
         for builder in reversed(builders):
-            with builder.before_the_break():
+            with builder.before_the_record():
                 builder.resolve(ended)
 
     def build_footer(self, frame: Frame) -> None:
@@ -2809,11 +2812,12 @@ class Builder:
         frame.reach(frame.outer_bottom)
 
     def state(self) -> tuple[Any, ...]:
-        """Return the context a footer at a group break is built against.
+        """Return what a footer reads until a record's first band is placed.
 
-        Taken once the break's summaries have been placed and before
-        anything starts again: the previous record, every group's counts
-        as its ended run left them, and the accumulators as they stood.
+        Taken as the record enters the loop, once any break's summaries
+        have been placed and before anything starts again: the previous
+        record, every group's counts as its ended run left them, and the
+        accumulators as they stood.
 
         """
         context = self.context
@@ -2839,8 +2843,13 @@ class Builder:
         self.variables.restore(accumulators)
 
     @contextmanager
-    def before_the_break(self) -> Iterator[None]:
-        """Build what is inside against the ended runs, at a group break."""
+    def before_the_record(self) -> Iterator[None]:
+        """Build what is inside against the context before the new record.
+
+        That is until a band of the record is committed, and with or
+        without a group break: doc/layout.md#what-a-header-or-footer-sees.
+
+        """
         if self.outgoing is None:
             yield
             return
