@@ -1,0 +1,44 @@
+// probes/pagination/fold-without-a-title.kdl -- a group with no title, whose new run begins on the next page.
+//
+// `runs` folds once at each break of G and is never reset, and `pr` does
+// the same and resets with the page.  G has no title, so nothing but its
+// first row carries the fold of a run, and the second run's first row
+// asks for a page of its own.  doc/layout.md#rollback rolls the fold back
+// around that eject with the row's own and applies it again after, so
+// page 1's footer agrees with the summary above it, at 1 and 1, page 2's
+// header has not counted the run yet, and the run counts on page 2,
+// where `pr` reads 1.
+//
+// The reference keeps the fold across the eject: page 1's footer counts
+// a run of which nothing is on page 1, and the page reset then takes the
+// run out of `pr` on the page the run is on.
+//
+// Registered as the divergence `fold-without-a-title`.
+
+report name="pagination/fold-without-a-title" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  records {
+    member "g" type="int"
+    member "n" type="string"
+  }
+  variable "runs" expr="1" calc="sum" iter="group" itergrp="G"
+  variable "pr" expr="1" calc="sum" iter="group" itergrp="G" reset="page"
+  layout width=200 height=100 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    header height=6 {
+      field expr="'H pn %d runs %s pr %s' % (PAGE_NUMBER, runs, pr)" left=0 top=0 width=190 height=6
+    }
+    footer height=6 {
+      field expr="'F pn %d runs %s pr %s' % (PAGE_NUMBER, runs, pr)" left=0 top=0 width=190 height=6
+    }
+    group "G" expr="g" {
+      summary height=6 {
+        field expr="'S runs %s pr %s' % (runs, pr)" left=0 top=0 height=6
+      }
+      detail height=20 {
+        eject type="page" when="ITEM_NUMBER == 3"
+        field expr="'row %s runs %s pr %s' % (n, runs, pr)" left=0 top=0 height=6
+      }
+    }
+  }
+}

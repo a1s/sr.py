@@ -21,6 +21,7 @@ and none is lost to a reset the eject fired in between.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
 from sr.errors import BuildError, ExpressionError, Location
@@ -54,6 +55,20 @@ class Variables:
         self.accumulators: dict[str, Accumulator] = {}
 
     # -- scopes -----------------------------------------------------------
+
+    def resets(self, scope: str, group: str | None = None) -> set[str]:
+        """Return the names of the variables :meth:`clear` resets for a scope.
+
+        Args:
+            scope: The scope whose boundary is crossed.
+            group: The group that breaks, for the ``group`` scope.
+
+        """
+        return {
+            variable.name
+            for variable in self.declared
+            if matches(variable.reset, variable.resetgrp, scope, group)
+        }
 
     def clear(self, scope: str, group: str | None = None) -> None:
         """Reset every variable whose `reset` names this scope.
@@ -97,11 +112,17 @@ class Variables:
 
     # -- rollback ---------------------------------------------------------
 
-    def snapshot(self) -> dict[str, Any]:
-        """Return the state of every accumulator, to restore later."""
+    def snapshot(self, names: Collection[str] | None = None) -> dict[str, Any]:
+        """Return the state of the accumulators, to restore later.
+
+        Args:
+            names: The variables to keep, or ``None`` for every one.
+
+        """
         return {
             name: (accumulator, accumulator.snapshot())
             for name, accumulator in self.accumulators.items()
+            if names is None or name in names
         }
 
     def restore(self, state: dict[str, Any]) -> None:

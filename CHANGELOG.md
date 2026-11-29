@@ -8,6 +8,8 @@
 - Read a `datetime` given as RFC 3339 text with no offset in UTC.
 - Name a refused parameter value without the `--param` flag
   when the value came from the library.
+- Fix the footers built before anything of a new record is placed.
+- Count a group run with no title on the page its first band lands on.
 
 ## [0.2.0] - 2026-10-31
 

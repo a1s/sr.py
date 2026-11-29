@@ -155,11 +155,13 @@ def test_a_band_that_does_not_fit_starts_the_next_page(tmp_path: Path) -> None:
     assert at(printout.pages[1], "r5").y == 5
 
 
-def test_the_footer_sees_the_record_that_did_not_fit(tmp_path: Path) -> None:
+def test_the_footer_sees_the_last_record_on_its_page(tmp_path: Path) -> None:
     """doc/layout.md#what-a-header-or-footer-sees: the outgoing context.
 
-    The fifth record is `THIS` when the first page's footer is built,
-    and its fold was rolled back first, so the page total is the page's.
+    The fifth record's band does not fit the first page, and nothing
+    of that record is on it, so its footer is built against the context
+    from before the record entered the loop: the fourth record, with
+    the page total as the page left it.
 
     """
     footer = said("'F %d %s %d' % (ITEM_NUMBER, pt, PAGE_COUNT)")
@@ -171,8 +173,160 @@ def test_the_footer_sees_the_record_that_did_not_fit(tmp_path: Path) -> None:
         members='  variable "pt" expr="1" calc="sum" reset="page"',
     )
     first, second = printout.pages
-    assert texts(first)[-1] == "F 5 4 4"
+    assert texts(first)[-1] == "F 4 4 4"
     assert texts(second) == ["r5 1", "F 5 1 1"]
+
+
+def test_a_detail_eject_ends_the_page_of_the_record_before(
+    tmp_path: Path,
+) -> None:
+    """An eject node on the detail ends the page before the record is on it.
+
+    With no group, as at a group break, the footer and the page's
+    `FINAL.THIS` read the record the page holds, and the header
+    of the next page reads the record that begins it.
+
+    """
+    header = (
+        "field expr=\"'H %s %s' % (THIS.n, FINAL.THIS.n)\""
+        ' evaltime="page" left=0 top=0 width=90 height=6'
+    )
+    footer = said("'F %d %s' % (ITEM_NUMBER, THIS.n)")
+    detail = 'eject type="page" when="REPORT_COUNT > 0"; ' + said("'r%s' % n")
+    printout = built(
+        tmp_path,
+        band("header", header, "height=6")
+        + band("footer", footer, "height=6")
+        + band("detail", detail, "height=10"),
+        [{"n": "a"}, {"n": "b"}, {"n": "c"}],
+        members='  records {\n    member "n" type="string"\n  }\n',
+    )
+    assert pages(printout) == [
+        ["H a a", "ra", "F 1 a"],
+        ["H b b", "rb", "F 2 b"],
+        ["H c c", "rc", "F 3 c"],
+    ]
+
+
+def test_a_split_band_puts_its_record_on_the_page(tmp_path: Path) -> None:
+    """Once a band of the record is placed, an eject is built as any other.
+
+    The second record's band splits, and its head is committed on
+    the first page, so that page's footer reads the second record.
+
+    """
+    footer = said("'F %d' % ITEM_NUMBER")
+    printout = built(
+        tmp_path,
+        band("footer", footer, "height=6") + band("detail", lines(8), "split=#true"),
+        rows_of(2),
+    )
+    assert pages(printout)[0][-1] == "F 2"
+
+
+def twice(tmp_path: Path, keys: list[int]) -> list[list[str]]:
+    """Build three rows whose third ejects twice before it is placed.
+
+    The third row is the last of its run, and with the summary it does
+    not fit what the first page leaves, so `mintailrows` moves it on.
+    Its `eject` node then ends the second page, with nothing on it.
+
+    Args:
+        tmp_path: Where to write the template and the data.
+        keys: Each row's key.
+
+    """
+    footer = said(
+        "'F %d %d %s %d %s' % (ITEM_NUMBER, PAGE_COUNT, pt, A_PAGE_NUMBER, total)"
+    )
+    detail = 'eject type="page" when="ITEM_NUMBER == 3"; ' + shown("d")
+    printout = built(
+        tmp_path,
+        band("footer", footer, "height=6")
+        + group(
+            band("summary", shown("S"), "height=20"),
+            band("detail", detail, "height=30"),
+            props="mintailrows=1",
+        ),
+        keyed(*keys),
+        members=GROUP + '  variable "pt" expr="1" calc="sum" reset="page"\n',
+    )
+    return [page[-1:] for page in pages(printout)]
+
+
+def test_a_second_eject_before_a_record_reads_its_own_page(
+    tmp_path: Path,
+) -> None:
+    """Only the previous record is put back, and not what the first eject reset.
+
+    The second page's footer reads the second record, as the first page's
+    does, but its count, its `reset="page"` total, and the group's page
+    number are the second page's.
+
+    """
+    assert twice(tmp_path, [1, 1, 1]) == [
+        ["F 2 2 2 1 2"],
+        ["F 2 0 None 2 2"],
+        ["F 3 1 1 3 3"],
+    ]
+
+
+def test_a_second_eject_at_a_group_break_reads_its_own_page(
+    tmp_path: Path,
+) -> None:
+    """At a break the ended run is put back, and still not the page's totals.
+
+    The group reads as its ended run left it on both pages, its count,
+    page number, and total, while the page's count and total are each
+    page's own.  The last page's footer comes after the last run,
+    where the group's names are unspecified.
+
+    """
+    assert twice(tmp_path, [1, 1, 2])[:2] == [
+        ["F 2 2 2 1 2"],
+        ["F 2 0 None 1 2"],
+    ]
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["", band("title", shown("T"), 'height=6 printwhen="False"')],
+    ids=["no-title", "hidden-title"],
+)
+def test_a_run_with_no_title_counts_on_the_page_it_begins_on(
+    tmp_path: Path, title: str
+) -> None:
+    """doc/layout.md#rollback: the group fold goes with the run's first band.
+
+    No title prints to carry the second run's fold, and its first row
+    ejects.  The fold is rolled back around the eject, so the first page's
+    footer agrees with the summary above it, and the second run counts
+    on the page its row lands on.
+
+    """
+    folds = (
+        '  variable "runs" expr="1" calc="sum" iter="group" itergrp="A"\n'
+        '  variable "pr" expr="1" calc="sum" iter="group" itergrp="A"'
+        ' reset="page"\n'
+    )
+    detail = 'eject type="page" when="ITEM_NUMBER == 3"; ' + said(
+        "'r%d %s %s' % (ITEM_NUMBER, runs, pr)"
+    )
+    printout = built(
+        tmp_path,
+        band("footer", said("'F %d %s %s' % (ITEM_NUMBER, runs, pr)"), "height=6")
+        + group(
+            *([title] if title else []),
+            band("summary", said("'S %s %s' % (runs, pr)"), "height=6"),
+            band("detail", detail, "height=20"),
+        ),
+        keyed(1, 1, 2),
+        members=GROUP + folds,
+    )
+    assert pages(printout) == [
+        ["r1 1 1", "r2 1 1", "S 1 1", "F 2 1 1"],
+        ["r3 2 1", "S 2 1", "F 3 2 1"],
+    ]
 
 
 def test_every_page_has_its_header_and_footer(tmp_path: Path) -> None:

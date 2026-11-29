@@ -193,11 +193,12 @@ for any of them:
 | `FINAL.THIS.region`, `evaltime="page"` | a field of the record the page ends at |
 
 The record a page ends at is `THIS` as that page's footer sees it: the last
-that entered the record loop, which is the record whose band did not fit
-where a band moved to the next page, and the last of the runs that ended
-where the page ends at a group break. On a page that ends before any record
-has entered the loop, it is the first record, read ahead. See
-[what a header or footer sees](layout.md#what-a-header-or-footer-sees).
+that entered the record loop, or the one before it where the page ends
+before anything of that record is placed. So where a record's first band
+moves to the next page, it is the record before, and where the page ends
+at a group break, the last of the runs that ended. On a page that ends
+before any record has entered the loop, it is the first record, read ahead.
+See [what a header or footer sees](layout.md#what-a-header-or-footer-sees).
 
 `FINAL` holds only names whose value changes as the report is built: the predefined
 variables and the `variable` accumulators. A `parameter` is constant, and a record
@@ -921,7 +922,8 @@ values of the records before it and not its own.
 A detail section that turns out not to fit and is deferred to the next frame has
 its variable fold rolled back and reapplied after the eject, so a value is never
 counted twice. A group `title` that moves to the next frame takes its group's
-iteration with it in the same way; see [rollback](layout.md#rollback).
+iteration with it in the same way, and where no title prints, the first band
+of the group's run does; see [rollback](layout.md#rollback).
 
 ### The report boundary
 

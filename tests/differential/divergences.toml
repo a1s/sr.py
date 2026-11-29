@@ -85,10 +85,12 @@
 # every pattern has to match one, not just every entry.  Every other
 # entry still differs as it says it does.
 #
-# After `v0.2.0` came three decisions: one about the start of the report,
+# After `v0.2.0` came five decisions: one about the start of the report,
 # `first-record-ahead`, one about pages no band draws on,
-# `empty-page-left-out`, and one about reading a time as text,
-# `datetime-no-offset`.
+# `empty-page-left-out`, one about reading a time as text,
+# `datetime-no-offset`, one about a page that ends before
+# anything of a record is on it, `footer-before-a-record`, and one
+# about the fold of a group with no title, `fold-without-a-title`.
 #
 # The milestone numbers:
 #   M0: Scaffold and oracle
@@ -1255,4 +1257,57 @@ since = "2026-11-28"
 affects = [
     "probe/records/datetime-no-offset",
     "validate/probe/records/datetime-no-offset",
+]
+
+[[divergence]]
+id = "footer-before-a-record"
+summary = "a page that ends before anything of a record is on it reads the record before here; the reference reads the new one"
+reason = """\
+The question `footer-at-a-group-break` and `final-at-a-group-break` \
+answer at a group break, asked of every record.  An eject that comes \
+before anything of a record is placed -- the `detail` band not fitting, \
+one of its `eject` nodes, `mintailrows`, or a subreport with pages of \
+its own that runs before it -- ends a page that holds none of that \
+record.  The reference builds the page's footers, and resolves its \
+deferrals, against the new record, so a footer that prints a field, \
+or a header that prints `FINAL.THIS`, names a record of which nothing \
+is on the page.  A template converted from PythonReports, which builds \
+every eject's footers against the record before, printed the next \
+page's patient on each page that an `eject` node ended.  \
+doc/layout.md#what-a-header-or-footer-sees now builds such an eject's \
+footers, and resolves the scopes it ends, against the previous record, \
+with or without a group break, and at a break against the runs that \
+ended.  \
+Four cases that entries above cover, and name first, show it as well: \
+`probe/deferred/scopes`, `probe/pagination/columns`, \
+`probe/pagination/fill`, and `probe/subreport/ownpageno`.  When one of \
+those entries retires, its case moves here.  It is a decision rather \
+than a defect, and the reference is the side that changes.\
+"""
+ticket = "0.3.0: the page before a record, layout.md#what-a-header-or-footer-sees"
+since = "2026-11-29"
+affects = [
+    "probe/pagination/footer-before-a-record",
+]
+
+[[divergence]]
+id = "fold-without-a-title"
+summary = "a group with no title counts a run's group fold on the page its first band lands on here; the reference on the page the break was reached on"
+reason = """\
+`group-opens-where-its-title-lands` rolls a title's group-scoped fold \
+back around an eject and applies it again after, so a run counts on the \
+page it begins on.  A group with no title, or one whose title does not \
+print, has no band of its own to carry that fold, and the reference keeps \
+it across an eject before the run's first band: the footer of the page \
+that ends counts a run of which nothing is on it, against the summary \
+just above it, and a `reset="page"` total loses the run to the reset on \
+the page the run is on.  doc/layout.md#rollback now has the first band \
+of the run carry the fold, rolled back with the band's own around every \
+eject before it is placed.  It is a decision rather than a defect, and \
+the reference is the side that changes.\
+"""
+ticket = "0.3.0: the fold of a run with no title, layout.md#rollback"
+since = "2026-11-29"
+affects = [
+    "probe/pagination/fold-without-a-title",
 ]

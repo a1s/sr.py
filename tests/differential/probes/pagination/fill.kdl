@@ -4,13 +4,14 @@
 // after that.  The rows are placed until one does not fit, and then:
 //
 //   * the page footer is built, against the outgoing context: `THIS` is
-//     the record that did not fit, so ITEM_NUMBER is 3 on the first footer,
-//     and PAGE_COUNT and the `reset="page"` total are the page's own, 2;
+//     the record before the one that did not fit, so ITEM_NUMBER is 2
+//     on the first footer, where the reference reads 3, and PAGE_COUNT
+//     and the `reset="page"` total are the page's own, 2;
 //   * the page advances, and the next header is built against the incoming
 //     context: PAGE_NUMBER 2, PAGE_COUNT 0, the total reset to None;
 //   * the row that did not fit had its fold rolled back before the footer
-//     and applied again after the reset, so it prints a total of 1 rather
-//     than 3, and the footer before it does not count it.
+//     and applied again after the reset, so it prints a total of 1
+//     rather than 3, and the footer before it does not count it.
 //
 // The summary goes where the last row left the fill, and the last page's
 // footer after it.  VERTICAL_POSITION counts from the frame's top on every

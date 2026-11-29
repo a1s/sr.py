@@ -1,0 +1,42 @@
+// probes/pagination/footer-before-a-record.kdl -- a page that ends before anything of a record is on it.
+//
+// No group.  The second record's `eject` node ends page 1 before its band
+// is placed, and the fourth record's band does not fit what the second and
+// the third leave on page 2.  Each page ends before anything of the record
+// that begins the next is on it, and doc/layout.md#what-a-header-or-footer-sees
+// builds its footer against the context from before that record entered
+// the loop: the record before it, and the page total as the page left it.
+// The page's `FINAL.THIS`, which the header prints, resolves against
+// the same context, so each page names the last record it holds.
+//
+// The reference builds the footer against the new record and resolves
+// `FINAL` there, so page 1 reads Beta and page 2 reads Delta, records
+// of which nothing is on those pages.
+//
+// The header reads `THIS` and `ITEM_NUMBER` only from page 2, and
+// the footer reads `name` through `THIS`, since before the first record
+// the reference reads neither ahead, and measures the first footer then.
+//
+// Registered as the divergence `footer-before-a-record`.
+
+report name="pagination/footer-before-a-record" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  records {
+    member "name" type="string"
+  }
+  variable "pt" expr="1" calc="sum" reset="page"
+  layout width=200 height=80 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    header height=8 {
+      field expr="'H pn %d final %s' % (PAGE_NUMBER, FINAL.THIS.name)" evaltime="page" left=0 top=0 width=60 height=6
+      field expr="'%s it %d' % (THIS.name, ITEM_NUMBER)" printwhen="PAGE_NUMBER > 1" left=60 top=0 width=130 height=6
+    }
+    footer height=8 {
+      field expr="'F pn %d %s it %d rc %d pt %s' % (PAGE_NUMBER, THIS.name if THIS != None else None, ITEM_NUMBER, REPORT_COUNT, pt)" left=0 top=0 height=6
+    }
+    detail height=20 {
+      eject type="page" when="ITEM_NUMBER == 2"
+      field expr="'row %s it %d pt %s' % (name, ITEM_NUMBER, pt)" left=0 top=0 height=6
+    }
+  }
+}
