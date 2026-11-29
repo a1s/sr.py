@@ -29,10 +29,12 @@ holds it apart, and ``THIS`` reads it until there is a current record.
    the `detail`-scoped ones, and the detail band is placed.
 
 An eject before anything of the new record is on the page ends the page
-of the records before it, with or without a break: its footers are built
-against the context from before the record entered the loop, which at
-a break is the one the summaries were built in, and its headers against
-the new record, per doc/layout.md#what-a-header-or-footer-sees.
+of the records before it, with or without a break: its footers read the
+previous record, and at a break the runs that ended, as the summaries
+did, and its headers the new record, per
+doc/layout.md#what-a-header-or-footer-sees.
+Only that is put back, so what an eject advances reads as it stands,
+in a second eject's footers too.
 
 Every band goes through doc/layout.md#measure-decide-commit, and deciding
 is the five branches of doc/layout.md#placing-a-band: commit it, split it
@@ -343,6 +345,32 @@ class Fold:
         """Apply the fold again, evaluated afresh."""
         self.before = self.variables.snapshot()
         self.apply()
+
+
+@dataclass(frozen=True)
+class Before:
+    """What a footer reads of the record before, until a band of the new one.
+
+    doc/layout.md#what-a-header-or-footer-sees: the previous record, and
+    at a group break every group of the break as its ended run left it.
+    Only what the record's arrival changes is kept.  What an eject
+    advances is not, so the footer of a second eject before the band
+    reads the counters and the page's totals as they stand.
+
+    Attributes:
+        record: The previous record, or ``None`` before the first.
+        item_number: Its ``ITEM_NUMBER``.
+        counts: Each breaking group's ``X_COUNT``, by name.
+        pages: Each breaking group's ``X_PAGE_NUMBER``, by name.
+        accumulators: The variables the break resets, as a snapshot.
+
+    """
+
+    record: Record | None
+    item_number: int
+    counts: dict[str, int]
+    pages: dict[str, int]
+    accumulators: dict[str, Any]
 
 
 class Enough(Exception):
@@ -793,13 +821,13 @@ class Builder:
         self.deferred = Register()
         self.previous: tuple[Record, int] | None = None
         self.ahead: Ahead | None = None
-        # What a footer is built against until a band of the new record
-        # is committed, and the runs such a band begins.
-        self.outgoing: tuple[Any, ...] | None = None
+        # What a footer reads of the record before until a band
+        # of the new record is committed, and the runs such a band begins.
+        self.outgoing: Before | None = None
         self.beginning: list[Run] = []
         self.pending: Fold | None = None
-        # Where the last band measured for placing was measured, as its
-        # `VERTICAL_POSITION` and `VERTICAL_SPACE`.
+        # Where the last band measured for placing was measured,
+        # as its `VERTICAL_POSITION` and `VERTICAL_SPACE`.
         self.position = (0.0, 0.0)
 
     @property
@@ -1135,7 +1163,9 @@ class Builder:
         for run, key in zip(self.runs, keys, strict=True):
             run.key = key
         if self.ahead is None:
-            self.outgoing = self.state()
+            self.outgoing = self.before(
+                [] if breaking is None else self.runs[breaking:]
+            )
         self.context.record = record
         self.context.item_number = index + 1
         if breaking is not None:
@@ -2753,10 +2783,9 @@ class Builder:
         ``VERTICAL_SPACE`` the strip reserved for the footer.
 
         With nothing of the new record on the page yet, the outgoing
-        context is the one from before it entered the record loop,
-        which at a group break is the one the break's summaries were
-        built in: the page ends the records before it, and the runs
-        that ended.
+        context reads the previous record, and at a group break the
+        runs that ended, as the break's summaries did: the page ends
+        the records before it.  Everything else reads as it stands.
 
         The scopes the eject ends resolve after the footers,
         since each footer is placed in the scope it closes,
@@ -2811,54 +2840,60 @@ class Builder:
         self.emit(measured, frame, frame.x, down)
         frame.reach(frame.outer_bottom)
 
-    def state(self) -> tuple[Any, ...]:
-        """Return what a footer reads until a record's first band is placed.
+    def before(self, breaking: list[Run]) -> Before:
+        """Return what a footer reads of the record before the one entering.
 
-        Taken as the record enters the loop, once any break's summaries
-        have been placed and before anything starts again: the previous
-        record, every group's counts as its ended run left them, and the
-        accumulators as they stood.
-
-        """
-        context = self.context
-        return (
-            context.record,
-            context.item_number,
-            dict(context.group_counts),
-            dict(context.group_pages),
-            self.variables.snapshot(),
-        )
-
-    def put(self, state: tuple[Any, ...]) -> None:
-        """Put back a context :meth:`state` returned.
+        Taken as a record enters the loop, once the break's summaries
+        have been placed and before its groups start again.
 
         Args:
-            state: What it returned.
+            breaking: The runs the record breaks, outermost first.
 
         """
-        record, item, counts, pages, accumulators = state
         context = self.context
-        context.record, context.item_number = record, item
-        context.group_counts, context.group_pages = dict(counts), dict(pages)
-        self.variables.restore(accumulators)
+        names = [self.name(run) for run in breaking]
+        reset = set[str]().union(
+            *(self.variables.resets("group", name) for name in names)
+        )
+        return Before(
+            context.record,
+            context.item_number,
+            {name: context.group_counts[name] for name in names},
+            {name: context.group_pages[name] for name in names},
+            self.variables.snapshot(reset) if reset else {},
+        )
 
     @contextmanager
     def before_the_record(self) -> Iterator[None]:
-        """Build what is inside against the context before the new record.
+        """Build what is inside reading the record before the new one.
 
         That is until a band of the record is committed, and with or
         without a group break: doc/layout.md#what-a-header-or-footer-sees.
+        Only what :class:`Before` keeps is put in place, and every other
+        name reads as it stands, as an eject since the record entered
+        the loop has left it.
 
         """
-        if self.outgoing is None:
+        before = self.outgoing
+        if before is None:
             yield
             return
-        now = self.state()
-        self.put(self.outgoing)
+        context = self.context
+        record, item = context.record, context.item_number
+        counts, pages = dict(context.group_counts), dict(context.group_pages)
+        live = self.variables.snapshot() if before.accumulators else None
+        context.record, context.item_number = before.record, before.item_number
+        context.group_counts.update(before.counts)
+        context.group_pages.update(before.pages)
+        if live is not None:
+            self.variables.restore({**live, **before.accumulators})
         try:
             yield
         finally:
-            self.put(now)
+            context.record, context.item_number = record, item
+            context.group_counts, context.group_pages = counts, pages
+            if live is not None:
+                self.variables.restore(live)
 
     def set_column_number(self) -> None:
         """Set ``COLUMN_NUMBER`` for every builder printing on the sheet.

@@ -475,16 +475,18 @@ a group break, an eject a keep-together rule causes as a group opens, one
 of its title's `eject` nodes, or the title not fitting. So is the end of
 the page that a [subreport with pages of its own](#pages) makes when it
 runs before one of those bands, with a negative `seq`. Such an eject's
-footers are built against the context from before the record entered
-the loop: `THIS` and `ITEM_NUMBER` are the previous record's, and every
-variable holds what it held then. At a group break that is the context
-the break's summaries were built in, and every group of the break reads
-as its ended run left it. The eject's headers are built against the new
-record, and at a group break with every group of the break at the start
-of its new run: `_COUNT` at 0, `_PAGE_NUMBER` at 1, and the variables it
-resets reset. As in the headers of any eject a band causes, the band's
-own fold is not in them yet: a group's `iter="group"` fold goes with its
-title, and is counted on the page the title lands on.
+footers are built against the previous record: `THIS` and `ITEM_NUMBER`
+are that record's. At a group break every group of the break reads as
+its ended run left it, as in the break's summaries: its `_COUNT`, its
+`_PAGE_NUMBER`, and every variable the break resets. Every other name
+reads as it stands, as in any footer, so the counters and a `reset="page"`
+total are the page's own, also where one record causes two such ejects
+and the second ends a page with nothing on it. The eject's headers are
+built against the new record, and at a group break with every group of
+the break at the start of its new run: `_COUNT` at 0, `_PAGE_NUMBER` at 1,
+and the variables it resets reset. As in the headers of any eject a band
+causes, the band's own fold is not in them yet: a group's `iter="group"`
+fold goes with its title, and is counted on the page the title lands on.
 
 Once a band of the new record has been placed, an outer group's title for
 one, an eject is built as any other, and a group of the break that has not
@@ -501,9 +503,9 @@ of a page the `title` fills, and the deferred values those bands register;
 the `init` that seeds every variable at the start of the report, and again
 at any reset before the loop; and the fold of an `iter="report"` variable.
 It also covers the footers of an eject that the first record's bands cause
-before any of them is placed, which, as for any record, are built against
-the context from before that record entered the loop. So the first page's
-header can name a field of the first record without a guard.
+before any of them is placed, which, as for any record, read `THIS` and
+`ITEM_NUMBER` as they were before that record entered the loop. So the
+first page's header can name a field of the first record without a guard.
 
 Only those two names read ahead, with the fields `THIS` carries. No counter
 has counted the record and no row of it has been folded in, so a variable
@@ -1592,7 +1594,7 @@ where two engines could otherwise disagree.
   [sequence](#sequence), so a deferral in a footer resolves with the
   scope that footer closes. `FINAL` then reads what the footers read.
   A page that ends before anything of a record is on it is built
-  against the context from before that record entered the loop, as
+  against the previous record, as
   [what a header or footer sees](#what-a-header-or-footer-sees) says,
   and so is its `FINAL`: `FINAL.THIS` is the record the page ends
   with, and at a group break the group's names are the run that ended.
