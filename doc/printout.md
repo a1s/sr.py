@@ -207,7 +207,7 @@ Making the printout's own directory self-contained is a separate, deliberate act
     "author": "als"
   },
   "built": "2026-08-04T09:12:44Z",
-  "engine": "sr 0.1.0",
+  "engine": "sr 1.2.3",
   "strictFonts": false,
   "pages": 37,
   "groupRuns": { "customer": 599 },

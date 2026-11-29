@@ -457,7 +457,7 @@ The dump:
 
 ```
 printout out/sakila.srp.jsonl
-  format 1, engine "sr 0.1.0", built 2026-08-04T09:12:44Z, strict fonts
+  format 1, engine "sr 1.2.3", built 2026-08-04T09:12:44Z, strict fonts
   report "DVD rental payments" version 2 by als
   Payments by customer, from the Sakila sample database
   page 595.276 x 841.89 pt, margins left 70.866 right 42.52 top 42.52 bottom 42.52
@@ -530,8 +530,10 @@ written as a box is, in pixels: `crop 7,3.5 10x5`.
 
 ## `s-reports version`
 
+Prints the engine's name and its version:
+
 ```
-sr 0.2.0
+sr 1.2.3
 ```
 
 `s-reports --version` prints the same. `s-reports -version` is a usage error,
