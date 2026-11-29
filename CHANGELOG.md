@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0] - 2026-11-29
 
 - Read the first record ahead at the beginning before the record loop starts.
 - Scan the installed fonts more than ten times faster.
