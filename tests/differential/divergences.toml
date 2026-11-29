@@ -85,9 +85,10 @@
 # every pattern has to match one, not just every entry.  Every other
 # entry still differs as it says it does.
 #
-# After `v0.2.0` came two decisions: one about the start of the report,
-# `first-record-ahead`, and one about pages no band draws on,
-# `empty-page-left-out`.
+# After `v0.2.0` came three decisions: one about the start of the report,
+# `first-record-ahead`, one about pages no band draws on,
+# `empty-page-left-out`, and one about reading a time as text,
+# `datetime-no-offset`.
 #
 # The milestone numbers:
 #   M0: Scaffold and oracle
@@ -1229,4 +1230,29 @@ affects = [
     "probe/subreport/empty",
     "probe/subreport/paper",
     "probe/outline/subreports",
+]
+
+[[divergence]]
+id = "datetime-no-offset"
+summary = "a datetime given as RFC 3339 text with no offset is read in UTC here; the reference refuses it"
+reason = """\
+doc/template.md said that a host `datetime` with no zone is read in UTC \
+"as text with no offset is", but both engines refused text with no offset, \
+in a record's member and in a parameter alike.  A program that holds a time \
+with no zone, as a database column often does, writes it out that way, \
+and had to append a `Z` to every value it passed.  \
+doc/template.md#parameter-values-as-text now reads a `datetime` \
+with no `format` of its own as RFC 3339 with the offset optional, \
+and one that leaves it off in UTC, which is what the sentence promised.  \
+A `format` a node gives is read as it is written.  \
+The check takes the probe's parameter here, as the build does, \
+and the reference refuses it there too.  \
+It is a decision rather than a defect, \
+and the reference is the side that changes.\
+"""
+ticket = "0.3.0: no offset, template.md#parameter-values-as-text"
+since = "2026-11-28"
+affects = [
+    "probe/records/datetime-no-offset",
+    "validate/probe/records/datetime-no-offset",
 ]

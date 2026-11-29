@@ -651,11 +651,16 @@ A parameter value arriving as text — from `--param NAME=VALUE`, or from
 | `float` | as `decimal`, plus exponent notation, `inf`, `nan` |
 | `bool` | `true` `false` `1` `0`, case-insensitive |
 | `date` | RFC 3339 date, `2005-01-01`, or `format` if given |
-| `datetime` | RFC 3339 timestamp, `2005-05-24T22:53:30Z`, or `format` if given |
+| `datetime` | RFC 3339 timestamp, `2005-05-24T22:53:30Z`, the offset optional, or `format` if given |
 | `object` | a JSON object |
 | `list` | a JSON array |
 
 `date` yields a time value with zero time of day.
+
+A `datetime` that leaves the offset off, as `2005-05-24T22:53:30`,
+is in UTC, so that the zone of the machine that runs the build decides
+nothing. Text read by a `format` is read as the layout is written,
+and a layout that names no zone reads a time in UTC as well.
 
 Each byte of the text that is not part of a valid UTF-8 sequence reads
 as U+FFFD, whatever the type, as it does everywhere a string is made;
@@ -693,7 +698,9 @@ Each `member` node:
 | `format` | string, for parsing `datetime` / `date` | RFC 3339 |
 
 Declared members are coerced once, at load, and are the names expressions may
-reference as bare identifiers.
+reference as bare identifiers. A JSON string in a `date` or `datetime` member
+is read as that type's [text](#parameter-values-as-text) is, by the member's
+`format` where it has one, so a `datetime` may leave the offset off here too.
 
 A member present in the data but not declared is not an error — data often carries
 members a report does not use. It is not reachable as a bare name, but remains
@@ -774,7 +781,8 @@ which become values the engine computes with:
 | a mapping, or an object as above | a record |
 | a list or a tuple | a list |
 
-A `datetime` with no zone is read in UTC, as text with no offset is,
+A `datetime` with no zone is read in UTC, as
+[text with no offset](#parameter-values-as-text) is,
 so that the zone of the machine that runs the build decides nothing.
 One whose instant in UTC falls outside the years 1 to 9999 is an error,
 as it is in JSON: `datetime.max` with an offset west of UTC is one.

@@ -536,6 +536,14 @@ def test_a_datetime_with_no_zone_is_read_in_utc() -> None:
     assert row["t"] == from_json
 
 
+def test_datetime_text_with_no_offset_is_read_in_utc_too() -> None:
+    declared = records(t="datetime")
+    naive = one({"t": datetime(2005, 5, 24, 22, 53, 30)}, declared)["t"]
+    from_json = records_from('{"t":"2005-05-24T22:53:30"}', declared)[0]["t"]
+    assert from_json == naive
+    assert one({"t": "2005-05-24T22:53:30"}, declared)["t"] == naive
+
+
 def test_a_datetime_with_a_zone_keeps_its_instant_and_its_offset() -> None:
     plus_three = timezone(timedelta(hours=3))
     row = one({"t": datetime(2005, 5, 25, 1, 53, 30, 250000, tzinfo=plus_three)})

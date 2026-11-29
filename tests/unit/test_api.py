@@ -22,7 +22,7 @@ import pytest
 
 from sr import api, settle
 from sr.api import Options, build, build_records
-from sr.errors import BuildError
+from sr.errors import BuildError, ParameterError, UnknownParameter
 from sr.fonts.hostenum import Catalog
 from sr.fonts.resolve import Resolver
 from sr.printout.model import Printout, Text
@@ -84,6 +84,28 @@ def test_a_given_value_wins_over_a_default(tmp_path: Path) -> None:
         params={"period": "2006-02-03"},
     ).printout
     assert printout.pages  # it built; the value is exercised below
+
+
+def test_a_value_that_will_not_parse_names_the_parameter_and_no_flag(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ParameterError) as refused:
+        result(
+            tmp_path,
+            '  parameter "stamp" type="datetime"',
+            params={"stamp": "yesterday"},
+        )
+    assert str(refused.value).startswith("parameter 'stamp': not a datetime: ")
+
+
+def test_a_parameter_the_template_does_not_declare_names_no_flag(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(UnknownParameter) as refused:
+        result(tmp_path, params={"nosuch": "1"})
+    said = str(refused.value)
+    assert said.startswith("parameter 'nosuch': the template declares no such")
+    assert said.endswith("; it declares: none")
 
 
 def test_a_defaultexpr_may_read_build_time(tmp_path: Path) -> None:

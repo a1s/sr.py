@@ -789,6 +789,28 @@ def test_a_parameter_the_template_does_not_declare_is_a_build_usage_error(
     assert code == 2
 
 
+def test_a_parameter_value_that_will_not_parse_names_its_flag(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The library names the parameter the way the template does;
+    # the command line names the flag the value came from.
+    out = tmp_path / "out.srp.jsonl"
+    code, _ = run(
+        "build",
+        "-t",
+        str(SAKILA),
+        "-o",
+        str(out),
+        *REPRODUCIBLE,
+        "--param",
+        "period_start=yesterday",
+    )
+    assert code == 1
+    said = capsys.readouterr().err
+    assert said.startswith("sr: --param period_start: not a date: ")
+    assert not out.exists()
+
+
 def test_a_template_that_will_not_load_fails_the_build(tmp_path: Path) -> None:
     code, _ = run(
         "build",

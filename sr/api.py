@@ -126,6 +126,8 @@ def build(
 
     Raises:
         TemplateError: The template did not load or did not validate.
+        ParameterError: A value in ``Options.params`` will not parse,
+            or names a parameter the template does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record will not coerce, or a band will not fit.
 
@@ -158,6 +160,8 @@ def build_records(
 
     Raises:
         TemplateError: The template did not load or did not validate.
+        ParameterError: A value in ``Options.params`` will not parse,
+            or names a parameter the template does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record is not one or will not coerce, or a band will not fit.
 
@@ -186,6 +190,8 @@ def applied(
 
     Raises:
         TemplateError: The template did not load or did not validate.
+        ParameterError: A value in ``Options.params`` will not parse,
+            or names a parameter the template does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record will not coerce, or a band will not fit.
 

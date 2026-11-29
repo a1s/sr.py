@@ -49,6 +49,7 @@ from sr.errors import (
     Diagnostic,
     ExpressionError,
     FontError,
+    ParameterError,
     SrError,
     TemplateError,
     UnknownParameter,
@@ -536,7 +537,10 @@ def build(arguments: Sequence[str], out: TextIO) -> int:
     try:
         result = api.build(Path(template), data_source(given), options)
     except UnknownParameter as refused:
-        raise Usage(str(refused)) from None
+        raise Usage(flagged(refused)) from None
+    except ParameterError as refused:
+        print(f"sr: {flagged(refused)}", file=sys.stderr)
+        return FAILED
     except TemplateError as refused:
         for diagnostic in refused.diagnostics:
             print(diagnostic, file=sys.stderr)
@@ -970,7 +974,7 @@ def parameters_given(report: Report, params: dict[str, str]) -> list[str]:
     try:
         declared = declared_parameters(report, params)
     except UnknownParameter as refused:
-        raise Usage(str(refused)) from None
+        raise Usage(flagged(refused)) from None
     failures: list[str] = []
     for name, text in params.items():
         parameter = declared[name]
@@ -979,6 +983,19 @@ def parameters_given(report: Report, params: dict[str, str]) -> list[str]:
         except BadValue as refused:
             failures.append(f"--param {name}: {refused}")
     return failures
+
+
+def flagged(refused: ParameterError) -> str:
+    """Return a refused parameter value as the ``--param`` it came from.
+
+    The library names the parameter the way the template does.
+    Here the value came from a flag, and the flag is what to find and fix.
+
+    Args:
+        refused: What the library raised.
+
+    """
+    return f"--param {refused.name}: {refused.problem}"
 
 
 # -- resolving the fonts ----------------------------------------------

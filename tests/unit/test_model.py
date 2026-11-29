@@ -177,6 +177,45 @@ def test_a_datetime_parameter_reads_rfc_3339() -> None:
     assert (value.hour, value.minute, value.second) == (22, 53, 30)
 
 
+def test_a_datetime_parameter_with_no_offset_is_in_utc() -> None:
+    """doc/template.md#parameter-values-as-text: the offset may be left off."""
+    value = parse_text("datetime", "2005-05-24T22:53:30.25")
+    stamp = value.format("2006-01-02T15:04:05.00Z07:00")
+    assert stamp == "2005-05-24T22:53:30.25Z"
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("2005-13-24T22:53:30", "month"),
+        ("2005-02-30T22:53:30", "day"),
+        ("2005-05-24T25:53:30", "hour"),
+    ],
+)
+def test_a_datetime_with_no_offset_is_refused_for_what_is_wrong(
+    text: str, wrong: str
+) -> None:
+    # Each of these is short of an offset as RFC 3339 too,
+    # and the offset is not what is wrong with it.
+    with pytest.raises(BadValue, match=wrong) as refused:
+        parse_text("datetime", text)
+    assert "offset" not in str(refused.value)
+
+
+def test_a_datetime_that_is_not_rfc_3339_is_refused_as_rfc_3339() -> None:
+    # The offset is there but has no colon.
+    # Read with no offset, the error would be about text left over,
+    # so this is read as RFC 3339, which says what it is short of.
+    with pytest.raises(BadValue, match="wanted ':'"):
+        parse_text("datetime", "2005-05-24T22:53:30+0300")
+
+
+def test_a_datetime_layout_a_node_gives_is_read_as_written() -> None:
+    layout = "2006-01-02T15:04:05Z07:00"
+    with pytest.raises(BadValue, match="not a datetime"):
+        parse_text("datetime", "2005-05-24T22:53:30", layout)
+
+
 def test_a_date_parameter_reads_the_layout_it_is_given() -> None:
     value = parse_text("date", "31.12.2005", "02.01.2006")
     assert (value.year, value.month, value.day) == (2005, 12, 31)

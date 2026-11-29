@@ -28,6 +28,7 @@ from sr.errors import (
     ExpressionError,
     FontError,
     Location,
+    ParameterError,
     UnknownParameter,
 )
 from sr.expr import Decimal, FrozenList, Record, Time, evaluate, type_name
@@ -96,8 +97,10 @@ def parameter_values(
 
     Raises:
         UnknownParameter: A name is not declared.
-        BuildError: A value is missing, will not parse,
-            or is not of the declared type.
+        ParameterError: A value given as text will not parse.
+        BuildError: A value is missing,
+            a ``defaultexpr`` will not evaluate,
+            or its value is not of the declared type.
 
     """
     declared = declared_parameters(report, params)
@@ -130,19 +133,21 @@ def declared_parameters(
     for name in params:
         if name not in declared:
             known = ", ".join(sorted(declared)) or "none"
-            raise UnknownParameter(
-                f"--param {name}: the template declares no such parameter; "
-                f"it declares: {known}"
-            )
+            problem = "the template declares no such parameter"
+            raise UnknownParameter(name, f"{problem}; it declares: {known}")
     return declared
 
 
 def parsing(parameter: Parameter, text: str) -> Callable[[], Any]:
-    """Return what parses a ``--param`` value, when it is called.
+    """Return what parses a parameter value given as text, when it is called.
 
     Args:
         parameter: The declaration.
-        text: The value as the command line spelled it.
+        text: The value as the caller spelled it,
+            on a command line or in ``Options.params``.
+
+    Raises:
+        ParameterError: When called, if the text will not parse.
 
     """
 
@@ -150,7 +155,7 @@ def parsing(parameter: Parameter, text: str) -> Callable[[], Any]:
         try:
             return parse_text(parameter.kind, text, parameter.format)
         except BadValue as refused:
-            raise BuildError(f"--param {parameter.name}: {refused}") from None
+            raise ParameterError(parameter.name, str(refused)) from None
 
     return parsed
 

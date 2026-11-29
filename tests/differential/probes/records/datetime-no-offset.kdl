@@ -1,0 +1,30 @@
+// probes/records/datetime-no-offset.kdl -- RFC 3339 text with no offset.
+//
+// A registered divergence: built here, refused by the reference,
+// which reads the text as RFC 3339 and wants the offset.
+// See `divergences.toml`, entry `datetime-no-offset`.
+//
+// doc/template.md#parameter-values-as-text:
+// a `datetime` read with no `format` of its own may leave the offset off,
+// and is then in UTC, as a host `datetime` with no zone is.
+// The parameter and the first record's member both leave it off,
+// and the member carries a fraction of a second as well.
+// The second record's member gives an offset, which it keeps,
+// so only text without one is read in UTC.
+
+report name="records/datetime-no-offset" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  parameter "stamp" type="datetime"
+  records {
+    member "at" type="datetime"
+  }
+  layout pagesize="A4" {
+    style font="body" color="black"
+    title height=20 {
+      field expr="'stamp ' + stamp.format('2006-01-02T15:04:05.000Z07:00')" left=0 top=0 width=300 height=10
+    }
+    detail height=20 {
+      field expr="'at ' + at.format('2006-01-02T15:04:05.000Z07:00')" left=0 top=0 width=300 height=10
+    }
+  }
+}

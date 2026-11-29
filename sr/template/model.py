@@ -178,6 +178,19 @@ DECIMAL: Final = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?")
 # RFC3339 itself is the timestamp; this is its date half, in Go spelling.
 RFC3339_DATE: Final = "2006-01-02"
 
+# The timestamp with its offset left off,
+# which the same table reads in UTC,
+# as a host `datetime` with no zone is read.
+RFC3339_NO_OFFSET: Final = "2006-01-02T15:04:05"
+
+# The shape of the text that layout reads.
+# It picks the one layout a value is parsed with, so a refusal is
+# about that layout. The hour may be one digit and a fraction may
+# follow the seconds, since Go's parser takes both.
+NO_OFFSET: Final = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:[.,][0-9]+)?"
+)
+
 # The page sizes of doc/template.md#enumerations, portrait, each as
 # the dimension its standard states rather than as points: the ISO series
 # in millimetres and the North American ones in inches, converted by the
@@ -1108,6 +1121,14 @@ def read_bool(text: str) -> bool:
 def read_time(kind: str, text: str, format: str | None) -> Any:
     """Return the time some text spells.
 
+    A ``datetime`` read with no layout of the node's own
+    is an RFC 3339 timestamp, and one whose offset is left off is in UTC.
+    The shape of the text picks which of the two layouts reads it,
+    so it is parsed once, and a refusal names what is wrong:
+    month 13 with no offset is refused for its month, not its offset.
+    A layout the node gives is read as it is written,
+    and Go's layouts already read a time in UTC where they name no zone.
+
     Args:
         kind: ``date`` or ``datetime``, which picks the default layout.
         text: The value as the caller spelled it.
@@ -1115,6 +1136,8 @@ def read_time(kind: str, text: str, format: str | None) -> Any:
 
     """
     layout = format or (RFC3339_DATE if kind == "date" else RFC3339)
+    if kind == "datetime" and not format and NO_OFFSET.fullmatch(text):
+        layout = RFC3339_NO_OFFSET
     try:
         return parse_time(text, layout)
     except Exception as refused:
