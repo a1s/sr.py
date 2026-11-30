@@ -63,7 +63,7 @@ from sr.printout.model import Printout
 from sr.printout.read import read as read_model
 from sr.printout.verify import violations
 from sr.printout.write import write_cbor, write_jsonl
-from sr.settle import declared_parameters
+from sr.settle import declared_parameters, given_value
 from sr.template import load as load_template
 from sr.template.load import (
     Loaded,
@@ -72,7 +72,7 @@ from sr.template.load import (
     sections_of,
     subreports_of,
 )
-from sr.template.model import Blob, Font, Parameter, Report, parse_text
+from sr.template.model import Blob, Font, Parameter, Report
 
 __all__ = [
     "COMMANDS",
@@ -181,7 +181,8 @@ class Arguments:
         flags: Every flag given, by its long name, last one winning.
             A switch is a boolean, and a flag given an empty value
             is not here at all, since that is the flag not given.
-        params: The ``--param`` values, in the order they were given.
+        params: The ``--param`` values, in the order they were given,
+            ``None`` for a name given with no ``=`` and no value.
         accepted: The ``--accept`` names, which are a set because
             a name given twice asks for exactly what one name asks for.
         positional: What was given without a flag in front of it.
@@ -189,7 +190,7 @@ class Arguments:
     """
 
     flags: dict[str, str | bool] = field(default_factory=dict)
-    params: dict[str, str] = field(default_factory=dict)
+    params: dict[str, str | None] = field(default_factory=dict)
     accepted: set[str] = field(default_factory=set)
     positional: list[str] = field(default_factory=list)
 
@@ -388,7 +389,7 @@ USAGES = {
             ("-d, --data FILE", "the records, - for standard input"),
             ("-o, --out FILE", "where to write, - for standard output"),
             ("--format NAME", "pdf, jsonl, or cbor, where --out does not say"),
-            ("--param NAME=VALUE", "a report parameter, repeatable"),
+            ("--param NAME[=VALUE]", "a report parameter, repeatable"),
             ("--build-time TIME", "RFC 3339, fixes BUILD_TIME"),
             ("--strict-fonts", "resolve only fonts named by path"),
             ("--strict-names", "refuse an unknown name"),
@@ -402,7 +403,7 @@ USAGES = {
         "validate [-t] TEMPLATE [flags]",
         (
             ("-t, --template FILE", "the template to check"),
-            ("--param NAME=VALUE", "a report parameter, repeatable"),
+            ("--param NAME[=VALUE]", "a report parameter, repeatable"),
             ("--strict-fonts", "resolve only fonts named by path"),
             ("--strict-names", "refuse an unknown name"),
             ("--accept NAME", "take one name in silence, repeatable"),
@@ -956,12 +957,16 @@ def validate(arguments: Sequence[str], out: TextIO) -> int:
     return OK
 
 
-def parameters_given(report: Report, params: dict[str, str]) -> list[str]:
+def parameters_given(
+    report: Report,
+    params: dict[str, str | None],
+) -> list[str]:
     """Check ``--param`` values against what the template declares.
 
     A name the template does not declare is a usage error, as it is
-    for ``build``; a value that does not parse as its declared type
-    is a failure of the check, one line for each.
+    for ``build``.  A value that does not parse as its declared type,
+    and no value for a parameter that is not ``nullable``, are
+    failures of the check, one line for each.
 
     Args:
         report: The template that was loaded.
@@ -977,9 +982,8 @@ def parameters_given(report: Report, params: dict[str, str]) -> list[str]:
         raise Usage(flagged(refused)) from None
     failures: list[str] = []
     for name, text in params.items():
-        parameter = declared[name]
         try:
-            parse_text(parameter.kind, text, parameter.format)
+            given_value(declared[name], text)
         except BadValue as refused:
             failures.append(f"--param {name}: {refused}")
     return failures
@@ -1026,7 +1030,7 @@ class Fonts:
 
 def resolve_fonts(
     report: Report,
-    params: dict[str, str],
+    params: dict[str, str | None],
     *,
     strict: bool = False,
     verbose: bool = False,
@@ -1124,7 +1128,7 @@ def blob_reason(font: Font, refused: dict[str, str]) -> str | None:
 
 
 def blob_bytes(
-    report: Report, params: dict[str, str]
+    report: Report, params: dict[str, str | None]
 ) -> tuple[dict[str, bytes], dict[str, str]]:
     """Return the bytes of every ``data`` node, and why any produced none.
 
@@ -1173,12 +1177,16 @@ def as_bytes(blob: Blob, names: dict[str, Any]) -> bytes:
     return str(value).encode()
 
 
-def parameter_values(report: Report, params: dict[str, str]) -> dict[str, Any]:
+def parameter_values(
+    report: Report,
+    params: dict[str, str | None],
+) -> dict[str, Any]:
     """Return every parameter that has a value, for a blob's expression.
 
     A ``--param`` wins over a ``default``, a ``default`` over a
-    ``defaultexpr``, and a parameter with none of the three is
-    simply absent -- which is what makes an expression that reads it
+    ``defaultexpr``, and a ``nullable`` parameter with none of the three
+    is ``None``.  Any other parameter with none of them is simply
+    absent -- which is what makes an expression that reads it
     fail with the name it could not resolve.
 
     Args:
@@ -1190,7 +1198,7 @@ def parameter_values(report: Report, params: dict[str, str]) -> dict[str, Any]:
     for one in report.parameters:
         if one.name in params:
             try:
-                found[one.name] = parse_text(one.kind, params[one.name], one.format)
+                found[one.name] = given_value(one, params[one.name])
             except BadValue:
                 continue
         elif one.value is not None:
@@ -1200,6 +1208,8 @@ def parameter_values(report: Report, params: dict[str, str]) -> dict[str, Any]:
                 found[one.name] = evaluate(one.defaultexpr.source, dict(found))
             except (ExpressionError, ValueError, TypeError):
                 continue
+        elif one.nullable:
+            found[one.name] = None
     return found
 
 
@@ -1417,6 +1427,8 @@ def parameter_lines(parameters: tuple[Parameter, ...]) -> list[str]:
             source = f"default {quote(one.default)}"
         elif one.defaultexpr is not None:
             source = "defaultexpr"
+        elif one.nullable:
+            source = "nullable"
         else:
             source = "required"
         tail = f"{source}  prompt" if one.prompt else source
@@ -1618,7 +1630,12 @@ def record(found: Arguments, flag: Flag, value: str) -> None:
 
 
 def parameter(found: Arguments, value: str) -> None:
-    """Read one ``--param NAME=VALUE``.
+    """Read one ``--param NAME=VALUE``, or ``--param NAME``.
+
+    A name with no ``=`` gives the parameter no value, which is ``None``;
+    whether the parameter takes it is the template's to say, so it is
+    checked once the template is read.  ``NAME=`` is the empty text,
+    which is not the same thing.
 
     A parameter given twice is refused rather than taken last-wins:
     two places both think they own that parameter, and one of them
@@ -1629,16 +1646,15 @@ def parameter(found: Arguments, value: str) -> None:
         value: What followed the flag.
 
     Raises:
-        Usage: The value is not ``NAME=VALUE``, names nothing,
-            or repeats a name.
+        Usage: The value names nothing, or repeats a name.
 
     """
     name, equals, text = value.partition("=")
-    if not equals or not name:
-        raise Usage(f"--param takes NAME=VALUE, and got {value!r}")
+    if not name:
+        raise Usage(f"--param takes NAME=VALUE or NAME, and got {value!r}")
     if name in found.params:
         raise Usage(f"--param {name} is given twice")
-    found.params[name] = text
+    found.params[name] = text if equals else None
 
 
 COMMANDS = {

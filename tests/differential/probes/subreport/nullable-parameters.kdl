@@ -1,0 +1,42 @@
+// probes/subreport/nullable-parameters.kdl -- parameters that may be None.
+//
+// A registered divergence: built here, refused by the reference,
+// which reads `nullable` on a parameter as an unknown name
+// and then finds `due` with no value.
+// See `divergences.toml`, entry `nullable-parameter`.
+//
+// doc/template.md#parameter: a `nullable` parameter that nothing
+// gives a value is None, and it takes None from a `defaultexpr`
+// or an `arg`.  The report's `due` has no value.  The child's `back`
+// takes the host's nullable member, null in the first record
+// and a time in the second; `missing` has no `arg`, and `empty`
+// has a `defaultexpr` that yields None.
+
+report name="subreport/nullable-parameters" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=5
+  parameter "due" type="date" nullable=#true
+  records {
+    member "name" type="string"
+    member "back" type="datetime" nullable=#true
+  }
+  layout width=200 height=100 leftmargin=5 rightmargin=5 topmargin=5 bottommargin=5 {
+    style font="body" color="black"
+    embedded "child" {
+      parameter "back" type="datetime" nullable=#true
+      parameter "missing" type="int" nullable=#true
+      parameter "empty" type="string" nullable=#true defaultexpr="None"
+      detail height=6 {
+        field expr="'back %s missing %s empty %s' % (back == None, missing == None, empty == None)" left=0 top=0 height=6
+      }
+    }
+    title height=6 {
+      field expr="'due %s' % (due == None)" left=0 top=0 height=6
+    }
+    detail height=10 {
+      field expr="'host %s' % name" left=0 top=0 height=6
+      subreport embedded="child" seq=1 data="[{}]" inline=#true {
+        arg "back" value="back"
+      }
+    }
+  }
+}

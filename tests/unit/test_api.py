@@ -77,6 +77,74 @@ def test_a_parameter_with_no_value_at_all_is_an_error(tmp_path: Path) -> None:
     assert "period" in str(refused.value)
 
 
+def period_shown(
+    tmp_path: Path,
+    declared: str,
+    params: dict[str, str | None],
+) -> str:
+    """Build a report that says whether `period` is None, and return that.
+
+    Args:
+        tmp_path: Where to write the template and the data.
+        declared: The properties of the `parameter "period"` node.
+        params: What the caller gives.
+
+    """
+    path = written(tmp_path, f'  parameter "period" {declared}')
+    showing = path.read_text(encoding="utf-8").replace(
+        'text="row"', "expr=\"'none %s' % (period == None)\""
+    )
+    path.write_bytes(showing.encode("utf-8"))
+    when = "2026-08-04T09:12:44Z"
+    asked = Options(build_time=when, strict_fonts=True, params=params)
+    printout = build(path, rows(tmp_path), asked).printout
+    marks = printout.pages[0].marks
+    found = [mark.lines[0] for mark in marks if isinstance(mark, Text)]
+    assert len(found) == 1
+    return found[0]
+
+
+@pytest.mark.parametrize(
+    ("params", "shown"),
+    [
+        ({}, "none True"),
+        ({"period": None}, "none True"),
+        ({"period": "2006-02-03"}, "none False"),
+    ],
+)
+def test_a_nullable_parameter_with_no_value_is_none(
+    tmp_path: Path, params: dict[str, str | None], shown: str
+) -> None:
+    """doc/template.md#parameter: `nullable` makes a typed one optional.
+
+    A value the caller gives still wins.
+
+    """
+    declared = 'type="date" nullable=#true'
+    assert period_shown(tmp_path, declared, params) == shown
+
+
+def test_none_from_the_caller_wins_over_a_default(tmp_path: Path) -> None:
+    """doc/cli.md#flags: no value is given, rather than none at all."""
+    declared = 'type="date" nullable=#true default="2005-01-01"'
+    assert period_shown(tmp_path, declared, {}) == "none False"
+    assert period_shown(tmp_path, declared, {"period": None}) == "none True"
+
+
+def test_none_from_the_caller_needs_a_nullable_parameter(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ParameterError) as refused:
+        result(
+            tmp_path,
+            '  parameter "period" type="date" default="2005-01-01"',
+            params={"period": None},
+        )
+    assert str(refused.value) == (
+        "parameter 'period': no value, and the parameter is not nullable"
+    )
+
+
 def test_a_given_value_wins_over_a_default(tmp_path: Path) -> None:
     printout = result(
         tmp_path,

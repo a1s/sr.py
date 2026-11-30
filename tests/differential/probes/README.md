@@ -332,6 +332,7 @@ the reference gave, and names the section of `doc/` that answer became.
 | `subreport/eject-order` | a band's `eject` nodes and its subreports |
 | `subreport/inputs` | what a subreport's `when`, `data` and `arg` read of the host |
 | `subreport/parameters` | a subreport's parameters, and their defaults |
+| `subreport/nullable-parameters` | parameters that may be None |
 | `subreport/coercion` | a subreport's records, from values that arrive typed |
 | `subreport/empty` | a subreport over an empty list and over null |
 | `subreport/deferred` | deferred values inside subreports |

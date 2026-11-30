@@ -74,6 +74,7 @@ Resolution order, first match wins:
 3. `parameter` names. A parameter's value has the type its
    [declaration](template.md#parameter) gives, whether it came
    from the caller as text, from `default`, or from `defaultexpr`.
+   A `nullable` parameter may be `None` instead.
 4. `variable` names.
 5. Declared fields of the current data record.
 

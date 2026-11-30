@@ -38,7 +38,7 @@ from sr.errors import BadValue, BuildError, ExpressionError, Location
 from sr.expr import FrozenDict, Record, Time, type_name
 from sr.expr.builtins import iterate
 from sr.layout.context import Context, evaluate
-from sr.settle import is_of_type, settle_parameters
+from sr.settle import settle_parameters, takes
 from sr.template.model import (
     Arg,
     Embedded,
@@ -219,10 +219,12 @@ def arguments(
     """Return a subreport's parameter values, from its `arg` nodes.
 
     Each `arg` is evaluated in the host's context, ``names``, and its
-    value must already be of the parameter's declared type.  A parameter
-    with no `arg` takes its ``default``, or its ``defaultexpr`` evaluated
-    against ``BUILD_TIME`` and the parameters settled before it, as a
-    report's does; validation has seen to it that one of them is there.
+    value must already be of the parameter's declared type, or ``None``
+    where the parameter is ``nullable``.  A parameter with no `arg`
+    takes its ``default``, or its ``defaultexpr`` evaluated against
+    ``BUILD_TIME`` and the parameters settled before it, as a report's
+    does, or is ``None`` where it is ``nullable``; validation has seen
+    to it that one of them is there.
 
     Args:
         subreport: The node.
@@ -265,7 +267,7 @@ def argument(
     def value() -> Any:
         assert arg.value is not None
         found = evaluate(arg.value, names, arg.path, context, "value")
-        if not is_of_type(parameter.kind, found):
+        if not takes(parameter, found):
             raise BuildError(
                 f"the value is {type_name(found)},"
                 f" and {parameter.name!r} is declared {parameter.kind}",

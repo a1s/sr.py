@@ -462,7 +462,9 @@ class Loader:
             node: The node to read.
 
         """
-        node.known_properties("type", "default", "defaultexpr", "format", "prompt")
+        node.known_properties(
+            "type", "nullable", "default", "defaultexpr", "format", "prompt"
+        )
         node.known_children()
         kind = node.enum("type", VALUE_TYPES, default="string")
         default = node.string("default")
@@ -478,6 +480,7 @@ class Loader:
         return Parameter(
             name=self.identity(node),
             kind=kind,
+            nullable=node.boolean("nullable", default=False),
             default=default,
             value=value,
             defaultexpr=self.expression(node, "defaultexpr"),

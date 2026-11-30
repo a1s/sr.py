@@ -345,6 +345,8 @@ class Parameter:
     Attributes:
         name: The name expressions reach it by.
         kind: One of :data:`VALUE_TYPES`.
+        nullable: Whether ``None`` is allowed here,
+            and is the value when nothing else gives one.
         default: The default as the template wrote it, unparsed.
         value: That default parsed per ``kind``, where it parsed.
         defaultexpr: An expression computing the default.
@@ -356,6 +358,7 @@ class Parameter:
 
     name: str
     kind: str
+    nullable: bool
     default: str | None
     value: Any
     defaultexpr: Expression | None
@@ -366,6 +369,8 @@ class Parameter:
     @property
     def required(self) -> bool:
         """Report whether a caller has to supply this parameter."""
+        if self.nullable:
+            return False
         return self.default is None and self.defaultexpr is None
 
 

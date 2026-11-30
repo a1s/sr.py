@@ -1,0 +1,22 @@
+// valid/nullable-parameters.kdl -- parameters that need no value.
+//
+// doc/template.md#parameter: `nullable` is a property of a parameter,
+// so it draws no warning, and a `nullable` parameter with no default
+// is not required.  doc/template.md#arg: a subreport's `nullable`
+// parameter needs no `arg` either.  The file states no `warn:`.
+
+report name="probe" {
+  font "body" file="../../../example/fonts/Go-Regular.ttf" size=10
+  parameter "due" type="date" nullable=#true
+  layout pagesize="A4" {
+    style font="body" color="black"
+    embedded "one" {
+      parameter "returned" type="datetime" nullable=#true
+      detail height=10 { field text="y" }
+    }
+    detail height=10 {
+      field text="x"
+      subreport embedded="one" seq=1 data="[]"
+    }
+  }
+}

@@ -103,12 +103,20 @@ and two mistakes in them are refused rather than absorbed:
 - **A name given twice.** Last-wins is the convention, and it is wrong here:
   two places both think they own that parameter.
 
-Both are usage errors, and so is a `--param` that is not `NAME=VALUE`,
-or whose name is empty. The first needs the template to find,
-and is found once it has been read; the rest are found before.
-A value that does not parse as its parameter's type is not
-a usage error but a run that failed: the command line was well formed,
-and what it supplied was wrong for this template.
+Both are usage errors, and so is a `--param` whose name is empty.
+The first needs the template to find, and is found once it has been read;
+the rest are found before. A value that does not parse as its parameter's
+type is not a usage error but a run that failed: the command line was
+well formed, and what it supplied was wrong for this template.
+
+`--param NAME`, with no `=`, names the parameter without a value and gives
+it `None`, which only a [`nullable`](template.md#parameter) parameter takes.
+It wins over a `default` or a `defaultexpr` as any `--param` does.
+`--param NAME=` is not the same: it gives the empty text, which a `string`
+reads as the empty string and every other type refuses. `--param NAME`
+for a parameter that is not `nullable` is a run that failed, as a value
+that does not parse is, since whether the parameter takes `None`
+is the template's to say.
 
 ### Streams
 
@@ -204,7 +212,7 @@ s-reports build -t sakila.kdl -d payments.jsonl -o report.pdf
 | `-d`, `--data` | JSON array or NDJSON file; `-` for standard input. Omit for a template with no records. |
 | `-o`, `--out` | Output path; `-` for standard output. Required. |
 | `--format` | `pdf`, `jsonl` or `cbor`. Defaults to what `--out` ends in; required when `--out` is `-`. |
-| `--param NAME=VALUE` | A report parameter. Repeatable. `VALUE` is text, parsed per the parameter's [declared type](template.md#parameter-values-as-text). |
+| `--param NAME[=VALUE]` | A report parameter. Repeatable. `VALUE` is text, parsed per the parameter's [declared type](template.md#parameter-values-as-text). With no `=`, the value is `None`; see [flags](#flags). |
 | `--build-time` | RFC 3339. Fixes `BUILD_TIME`. |
 | `--strict-fonts` | Resolve only fonts the template names by file or data; fail with the typeface named otherwise. |
 | `--strict-names` | Refuse any [unknown node or property](template.md#unknown-names) instead of warning about it. |
@@ -239,7 +247,7 @@ Every check on the command line runs **before** the template is read,
 so a mistyped flag is reported as itself rather than after a missing
 file or a template's load warnings. A `--build-time` that is not RFC 3339
 is one of them. The exceptions are the two that need the template:
-`--param` against the declared names, and the build itself.
+`--param` against the declared parameters, and the build itself.
 
 `--param` and `--build-time` are the only two ways a build depends on anything
 but the template and the data, and both are recorded: parameters through
@@ -287,7 +295,7 @@ it found. No data is read, so this is the check that belongs in a commit hook.
 | Flag | |
 |---|---|
 | `-t`, `--template` | Template file. May also be given as the sole positional argument. |
-| `--param NAME=VALUE` | A report parameter. Repeatable. |
+| `--param NAME[=VALUE]` | A report parameter. Repeatable. |
 | `--strict-fonts`, `--strict-names`, `--accept NAME` | As for `build`. |
 | `-q`, `--quiet` | Print nothing on success. |
 | `-v`, `--verbose` | Include host font diagnostics. |
@@ -300,6 +308,8 @@ to be read here rather than attached to every printout.
 Parameters are not required. One with no value, no `default` and no
 `defaultexpr` is listed as `required` rather than failing the check:
 a template whose values arrive at build time is not thereby invalid.
+A [`nullable`](template.md#parameter) one is listed as `nullable`
+instead, since it has a value without them: `None`.
 The one thing a missing value can cost is a `data` blob whose `expr`
 reads it, and that is reported against the font that needed the blob.
 

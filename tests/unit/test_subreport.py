@@ -238,6 +238,41 @@ def test_an_arg_must_already_be_of_the_parameters_type(
     assert 'arg "p" value=' in str(raised.value)
 
 
+# An embedded layout whose one parameter may be None, and says whether it is.
+NULLABLE = """
+    embedded "child" {
+      parameter "p" type="date" nullable=#true
+      detail height=6 {
+        field expr="'none %s' % (p == None)" left=0 top=0 height=6
+      }
+    }
+"""
+
+
+@pytest.mark.parametrize(
+    ("args", "shown"),
+    [
+        ("", "none True"),
+        (' { arg "p" value="None" }', "none True"),
+        (' { arg "p" value="BUILD_TIME" }', "none False"),
+    ],
+)
+def test_a_nullable_parameter_takes_none_and_needs_no_arg(
+    tmp_path: Path, args: str, shown: str
+) -> None:
+    """doc/template.md#arg: `None` matches only a `nullable` parameter.
+
+    With no `arg` and no default, such a parameter is `None`
+    rather than a load-time error.
+
+    """
+    bands = host(
+        f'subreport embedded="child" seq=1 data="[{{}}]" inline=#true{args}',
+        NULLABLE,
+    )
+    assert texts(built(tmp_path, bands).pages[0]) == ["host", shown]
+
+
 def test_a_value_of_the_type_is_taken() -> None:
     """A `date` takes any time, and a `list` a frozen list as well as a list."""
     moment = parse_time("2026-08-04T09:12:44Z")
@@ -267,6 +302,28 @@ def test_a_defaultexpr_must_produce_the_declared_type(tmp_path: Path) -> None:
     with pytest.raises(BuildError, match="defaultexpr produced int") as raised:
         built(tmp_path, bands)
     assert "subreport" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("nullable", "fails"),
+    [("#true", False), ("#false", True)],
+)
+def test_a_defaultexpr_may_produce_none_where_nullable(
+    tmp_path: Path, nullable: str, fails: bool
+) -> None:
+    """doc/template.md#parameter-values-as-text: `None` in a `nullable` one."""
+    band = (
+        "    detail height=6 {"
+        " field expr=\"'none %s' % (p == None)\" left=0 top=0 height=6 }\n"
+    )
+    declared = f'type="int" nullable={nullable} defaultexpr="None"'
+    members = f'  parameter "p" {declared}'
+    if fails:
+        with pytest.raises(BuildError, match="defaultexpr produced NoneType"):
+            built(tmp_path, band, members=members)
+        return
+    printout = built(tmp_path, band, members=members)
+    assert texts(printout.pages[0]) == ["none True"]
 
 
 # -- how deep ---------------------------------------------------------------

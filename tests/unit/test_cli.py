@@ -175,9 +175,52 @@ def test_a_parameter_value_that_does_not_parse_is_refused() -> None:
     assert code == 1
 
 
-def test_a_parameter_without_an_equals_sign_is_a_usage_error() -> None:
+def test_no_value_for_a_parameter_that_is_not_nullable_fails() -> None:
+    # doc/cli.md#flags: `--param NAME` is well formed, and gives None,
+    # which this template's parameter does not take.
     code, _ = run("validate", str(SAKILA), "--param", "period_start")
-    assert code == 2
+    assert code == 1
+
+
+# Says which of None, the empty string, and some text `note` holds.
+SHOW_NOTE = "'note None' if note == None else 'note [' + note + ']'"
+
+
+@pytest.mark.parametrize(
+    ("given", "shown"),
+    [
+        ((), "note [x]"),
+        (("--param", "note"), "note None"),
+        (("--param", "note="), "note []"),
+        (("--param=note",), "note None"),
+        (("--param", "note=y"), "note [y]"),
+    ],
+)
+def test_a_name_alone_is_none_and_an_equals_sign_alone_the_empty_text(
+    tmp_path: Path, given: tuple[str, ...], shown: str
+) -> None:
+    # doc/cli.md#flags: `--param NAME` gives no value, which wins over
+    # the default, and `--param NAME=` gives the empty string.
+    template = tmp_path / "note.kdl"
+    template.write_bytes(
+        f"""
+report name="note" {{
+  font "body" file="{FACE}" size=10
+  parameter "note" nullable=#true default="x"
+  layout pagesize="A4" {{
+    style font="body" color="black"
+    title height=20 {{
+      field expr="{SHOW_NOTE}" left=0 top=0 width=200 height=12
+    }}
+    detail height=1 {{ }}
+  }}
+}}
+""".encode()
+    )
+    out = tmp_path / "out.srp.jsonl"
+    code, _ = run("build", "-t", str(template), "-o", str(out), *given)
+    assert code == 0
+    assert f'"{shown}"' in out.read_text(encoding="utf-8")
 
 
 # -- the report -------------------------------------------------------
@@ -272,6 +315,36 @@ report name="probe" {{
     code, said = run("validate", str(probe))
     assert code == 0
     assert counts_of(said) == "1 column, 1 font"
+
+
+def test_a_nullable_parameter_is_listed_as_nullable_and_not_required(
+    tmp_path: Path,
+) -> None:
+    # doc/cli.md#sr-validate: one with no default has a value, None,
+    # so it is not `required`.  One with a default lists the default.
+    probe = tmp_path / "probe.kdl"
+    probe.write_bytes(
+        f"""
+report name="probe" {{
+  font "body" file="{FACE}" size=10
+  parameter "due" type="date"
+  parameter "returned" type="date" nullable=#true
+  parameter "since" type="date" nullable=#true default="2005-01-01"
+  layout pagesize="A4" {{
+    style font="body" color="black"
+    detail height=20 {{ field text="x" left=0 top=0 width=50 height=12 }}
+  }}
+}}
+""".encode()
+    )
+    code, said = run("validate", str(probe))
+    assert code == 0
+    assert section_of(said, "parameters") == [
+        "due       date  required",
+        "returned  date  nullable",
+        'since     date  default "2005-01-01"',
+    ]
+    assert "warnings" not in said
 
 
 def counts_of(said: str) -> str:
@@ -1591,8 +1664,8 @@ def test_any_other_flag_given_twice_takes_the_last_value(tmp_path: Path) -> None
     assert not first.exists()
 
 
-@pytest.mark.parametrize("value", ["=1", "", "period_start"])
-def test_a_parameter_needs_a_name_and_an_equals_sign(value: str) -> None:
+@pytest.mark.parametrize("value", ["=1", ""])
+def test_a_parameter_needs_a_name(value: str) -> None:
     code, _ = run("validate", str(SAKILA), "--param", value, "-q")
     assert code == 2
 

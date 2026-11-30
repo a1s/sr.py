@@ -39,6 +39,7 @@ INPUTS = {
     "data": "example/minimal/films.jsonl",
     "sakila": "example/sakila/sakila.kdl",
     "payments": "example/sakila/payments.jsonl",
+    "nullable": "tests/differential/probes/subreport/nullable-parameters.kdl",
 }
 
 # What makes a build's output the same on both sides.
@@ -277,6 +278,14 @@ def command_lines() -> list[CommandLine]:
             "x=2",
         ),
         line("param/no-equals", "validate", "{sakila}", "--param", "period_start"),
+        line(
+            "param/no-value",
+            "validate",
+            "{nullable}",
+            "--param",
+            "due",
+            "-q",
+        ),
         line("param/no-name", *build("--param", "=1")),
         line("param/empty", *build("--param", "")),
         line(

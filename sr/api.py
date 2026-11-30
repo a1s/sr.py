@@ -62,7 +62,8 @@ class Options:
     """What a build takes besides the template and the data.
 
     Attributes:
-        params: ``--param`` values, by name, as text.
+        params: ``--param`` values, by name, as text, or ``None``
+            for a ``nullable`` parameter given no value.
         build_time: What fixes ``BUILD_TIME``, as RFC 3339.
         strict_fonts: Resolve only fonts the template names by path.
         strict_names: Refuse an unknown node or property.
@@ -74,7 +75,7 @@ class Options:
 
     """
 
-    params: dict[str, str] = field(default_factory=dict)
+    params: dict[str, str | None] = field(default_factory=dict)
     build_time: str | None = None
     strict_fonts: bool = False
     strict_names: bool = False
@@ -127,6 +128,7 @@ def build(
     Raises:
         TemplateError: The template did not load or did not validate.
         ParameterError: A value in ``Options.params`` will not parse,
+            is ``None`` for a parameter that is not ``nullable``,
             or names a parameter the template does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record will not coerce, or a band will not fit.
@@ -161,6 +163,7 @@ def build_records(
     Raises:
         TemplateError: The template did not load or did not validate.
         ParameterError: A value in ``Options.params`` will not parse,
+            is ``None`` for a parameter that is not ``nullable``,
             or names a parameter the template does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record is not one or will not coerce, or a band will not fit.
@@ -191,6 +194,7 @@ def applied(
     Raises:
         TemplateError: The template did not load or did not validate.
         ParameterError: A value in ``Options.params`` will not parse,
+            is ``None`` for a parameter that is not ``nullable``,
             or names a parameter the template does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record will not coerce, or a band will not fit.

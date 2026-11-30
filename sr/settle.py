@@ -9,8 +9,10 @@ and the layout settles a subreport's when it runs.
 
 A parameter's value comes from one of three places, in this order:
 something supplied for it, its ``default``, its ``defaultexpr``.
+A ``nullable`` parameter with none of the three is ``None``.
 What is supplied differs.  A report's values arrive from ``--param``
-as text and are parsed per the declared ``type``; a subreport's arrive
+as text and are parsed per the declared ``type``, or as ``None``
+where ``--param`` gave a name and no value; a subreport's arrive
 from its `arg` nodes as values, and are checked against the ``type``
 rather than parsed for it, per doc/template.md#arg.  A ``defaultexpr``
 is checked the same way, since it too produces a value rather than text.
@@ -39,10 +41,12 @@ __all__ = [
     "as_bytes",
     "blob_bytes",
     "declared_parameters",
+    "given_value",
     "is_of_type",
     "parameter_values",
     "resolve_fonts",
     "settle_parameters",
+    "takes",
 ]
 
 
@@ -80,24 +84,68 @@ def is_of_type(kind: str, value: Any) -> bool:
     return False
 
 
+def takes(parameter: Parameter, value: Any) -> bool:
+    """Report whether a parameter accepts a value that is not text.
+
+    A value of the declared type is accepted, and so is ``None``
+    where the parameter is ``nullable``.
+
+    Args:
+        parameter: The declaration.
+        value: The value a ``defaultexpr`` or an `arg` produced.
+
+    """
+    if value is None:
+        return parameter.nullable
+    return is_of_type(parameter.kind, value)
+
+
+def given_value(parameter: Parameter, text: str | None) -> Any:
+    """Return the value a caller gave a parameter, as text or as none.
+
+    Text is parsed per the declared type.  ``None`` is a name
+    given with no value, ``--param NAME`` with no ``=``, and
+    stands for ``None``, which only a ``nullable`` parameter takes.
+
+    Args:
+        parameter: The declaration.
+        text: The value as the caller spelled it, or ``None``.
+
+    Raises:
+        BadValue: The text will not parse, or there is no text
+            and the parameter is not ``nullable``.
+
+    """
+    if text is None:
+        if parameter.nullable:
+            return None
+        raise BadValue("no value, and the parameter is not nullable")
+    return parse_text(parameter.kind, text, parameter.format)
+
+
 def parameter_values(
-    report: Report, params: dict[str, str], built: Time | None = None
+    report: Report,
+    params: Mapping[str, str | None],
+    built: Time | None = None,
 ) -> dict[str, Any]:
     """Return every parameter's value, refusing one that has none.
 
     A ``--param`` wins over a ``default``, and a ``default`` over
-    a ``defaultexpr``.  A parameter with none of the three is an
-    error naming it: the report would otherwise be built over a value
+    a ``defaultexpr``.  A ``nullable`` parameter with none of the three
+    is ``None``.  Any other parameter with none of them is an error
+    naming it: the report would otherwise be built over a value
     nothing supplied, and nothing in the document would say so.
 
     Args:
         report: The template.
-        params: The ``--param`` values, by name.
+        params: The ``--param`` values, by name,
+            ``None`` where the caller gave a name and no value.
         built: The run's ``BUILD_TIME``.
 
     Raises:
         UnknownParameter: A name is not declared.
-        ParameterError: A value given as text will not parse.
+        ParameterError: A value given as text will not parse,
+            or a parameter that is not ``nullable`` is given none.
         BuildError: A value is missing,
             a ``defaultexpr`` will not evaluate,
             or its value is not of the declared type.
@@ -138,22 +186,24 @@ def declared_parameters(
     return declared
 
 
-def parsing(parameter: Parameter, text: str) -> Callable[[], Any]:
+def parsing(parameter: Parameter, text: str | None) -> Callable[[], Any]:
     """Return what parses a parameter value given as text, when it is called.
 
     Args:
         parameter: The declaration.
         text: The value as the caller spelled it,
-            on a command line or in ``Options.params``.
+            on a command line or in ``Options.params``,
+            or ``None`` where the caller gave no value.
 
     Raises:
-        ParameterError: When called, if the text will not parse.
+        ParameterError: When called, if the text will not parse,
+            or there is none and the parameter is not ``nullable``.
 
     """
 
     def parsed() -> Any:
         try:
-            return parse_text(parameter.kind, text, parameter.format)
+            return given_value(parameter, text)
         except BadValue as refused:
             raise ParameterError(parameter.name, str(refused)) from None
 
@@ -172,6 +222,8 @@ def settle_parameters(
     before it and against ``BUILD_TIME``, which is the one predefined
     name that has a value this early: no record has been read,
     so every other one describes a report that has not started.
+    A ``nullable`` parameter that nothing gives a value is ``None``,
+    and its ``defaultexpr`` may produce ``None`` as well.
 
     Args:
         declared: The `parameter` nodes, in document order.
@@ -200,13 +252,15 @@ def settle_parameters(
                 value = one.defaultexpr.evaluate({**constants, **found})
             except ExpressionError as refused:
                 raise BuildError(f"parameter {one.name!r}: {refused}", here) from None
-            if not is_of_type(one.kind, value):
+            if not takes(one, value):
                 raise BuildError(
                     f"parameter {one.name!r}: defaultexpr produced"
                     f" {type_name(value)}, and the declared type is {one.kind}",
                     here,
                 )
             found[one.name] = value
+        elif one.nullable:
+            found[one.name] = None
         else:
             raise BuildError(
                 f"parameter {one.name!r} has no value, no default and no defaultexpr",

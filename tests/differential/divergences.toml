@@ -92,6 +92,9 @@
 # anything of a record is on it, `footer-before-a-record`, and one
 # about the fold of a group with no title, `fold-without-a-title`.
 #
+# After `v0.3.0` came one decision about parameters,
+# `nullable-parameter`.
+#
 # The milestone numbers:
 #   M0: Scaffold and oracle
 #   M1: Close the specification gaps
@@ -1310,4 +1313,34 @@ ticket = "0.3.0: the fold of a run with no title, layout.md#rollback"
 since = "2026-11-29"
 affects = [
     "probe/pagination/fold-without-a-title",
+]
+
+[[divergence]]
+id = "nullable-parameter"
+summary = "a parameter may be `nullable` here, and is then None when nothing gives it a value; the reference does not know the property"
+reason = """\
+A parameter with no `default` and no `defaultexpr` was required, and \
+a typed one had nothing to stand for "not given": text never parses to \
+None, and a `defaultexpr` or an `arg` that produced None was refused \
+as of no type.  An optional `date` therefore needed a made-up date \
+as its default, and a subreport could not pass on a nullable member.  \
+doc/template.md#parameter now takes `nullable` on a parameter, as on \
+a `member`: such a parameter is None when nothing gives it a value, \
+and takes None from a `defaultexpr` or an `arg`.  The reference reads \
+the property as an unknown name, so its check lists the parameter as \
+`required` and warns about the name, and its build refuses the probe \
+for the missing value.  doc/cli.md#flags now reads `--param NAME`, \
+with no `=`, as no value: None for a `nullable` parameter, and a run \
+that failed for any other, as a value that does not parse is.  \
+The reference refuses the form before it reads the template, \
+as a usage error.  It is a decision rather than a defect, \
+and the reference is the side that changes.\
+"""
+ticket = "Unreleased: nullable parameters, template.md#parameter"
+since = "2026-11-30"
+affects = [
+    "probe/subreport/nullable-parameters",
+    "validate/probe/subreport/nullable-parameters",
+    "cli/param/no-equals",
+    "cli/param/no-value",
 ]

@@ -1968,15 +1968,17 @@ engine where one is left: everything the host itself contributes is measured.
 The child's parameters are bound from the `arg` nodes, which are evaluated in
 the **host's** context before the child has one, and type-checked against the
 declaration rather than parsed for it. A parameter with neither an `arg` nor a
-default is a load-time error: a subreport has no command line to fall back on.
-A parameter with no `arg` takes its `default`, or its `defaultexpr` evaluated
-as a report's is, against `BUILD_TIME` and the parameters settled before it.
+default, and not `nullable`, is a load-time error: a subreport has no command
+line to fall back on. A parameter with no `arg` takes its `default`, or its
+`defaultexpr` evaluated as a report's is, against `BUILD_TIME` and the
+parameters settled before it, or else, where it is `nullable`, `None`.
 
 The check is exact. A `string` takes a string, an `int` an int and not a
 boolean, a `decimal` a decimal and a `float` a float, neither taking the
 other or an int, a `bool` a boolean, a `date` or a `datetime` a time,
 a `list` a list and not a tuple, and an `object` a record and not a dict,
-since a dict has no attribute access. `None` is of no type.
+since a dict has no attribute access. `None` is of no type, and only
+a [`nullable`](template.md#parameter) parameter takes it.
 
 The `data` expression is evaluated in the host's context too, and must yield
 a sequence. Its elements are coerced by the child's own
@@ -2058,9 +2060,9 @@ Each of these names the template node, the record index, and the measured values
 | Column count so high that column width is non-positive | error, at template validation |
 | A subreport's `data` yields something that is not a sequence | error |
 | A subreport's `data` element that is not an object, or a member of one that will not coerce | error |
-| An `arg` value, or a `defaultexpr` result, whose type is not the parameter's | error |
+| An `arg` value, or a `defaultexpr` result, whose type is not the parameter's, or `None` for a parameter that is not `nullable` | error |
 | Subreports nested more than 32 deep | error |
-| A subreport parameter with no `arg` and no default | error, at template validation |
+| A subreport parameter with no `arg`, no default, and no `nullable` | error, at template validation |
 | A template that reaches itself through a subreport | error, at template load |
 
 The rows marked **overflow** are errors that `--allow-overflow` downgrades to a

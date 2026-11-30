@@ -611,12 +611,14 @@ parameter "min_amount"   type="decimal" default="0.00"
 parameter "title_suffix" default="draft"
 parameter "as_of"        type="datetime" defaultexpr="BUILD_TIME"
 parameter "due"          type="date" format="02.01.2006" default="31.12.2005"
+parameter "returned_by"  type="date" nullable=#true
 ```
 
 | | Type | Default |
 |---|---|---|
 | *(arg 1)* | string, the name | required |
 | `type` | `string` `int` `decimal` `float` `bool` `datetime` `date` `object` `list` | `string` |
+| `nullable` | boolean | `#false` |
 | `default` | text, parsed per `type` | — |
 | `defaultexpr` | expression | — |
 | `format` | string, for parsing `datetime` / `date` | RFC 3339 |
@@ -633,7 +635,14 @@ is **required**: building without a value for it is an error naming the paramete
   parsed per `type` — see [below](#parameter-values-as-text).
 - `defaultexpr` is an expression, for a default that has to be computed.
 
-Either is used only when the caller supplies no value.
+Either is used only when the caller leaves the parameter out.
+
+`nullable=#true` makes a parameter with neither optional: when the caller
+leaves it out, its value is `None`. A `nullable` parameter also takes
+`None` from a `defaultexpr` or a subreport [`arg`](#arg). Text never parses
+to `None`. A caller gives `None` by naming the parameter without a value,
+as `--param NAME` with no `=` does; see [flags](cli.md#flags). That wins
+over a `default` or `defaultexpr`, as any value the caller gives does.
 
 `prompt` marks the parameter as one an interactive front end should ask about;
 the engine ignores it.
@@ -671,7 +680,8 @@ Text that does not parse is an error naming the parameter, its declared type, an
 the offending text.
 
 A `defaultexpr` result, and a subreport [`arg`](#arg) value, must match the
-declared `type`; a mismatch is an error naming the parameter.
+declared `type`, or be `None` in a `nullable` parameter; a mismatch
+is an error naming the parameter.
 
 ### `records`
 
@@ -1712,12 +1722,13 @@ Supplies a value for a subreport `parameter`.
 `value` is an expression, not text, so it is not parsed per the parameter's `type`.
 Its result must already match that type, exactly: an `int` is not a `decimal`,
 and a tuple is not a `list`; the whole rule is in
-[names and values](layout.md#names-and-values). It is evaluated
-in the **host's** context, at the point the subreport runs.
+[names and values](layout.md#names-and-values). `None` matches only
+a `nullable` parameter. It is evaluated in the **host's** context,
+at the point the subreport runs.
 
 A subreport has no command line, so a parameter of the layout it names that has
-neither an `arg` here nor a `default` or `defaultexpr` of its own is a load-time
-error.
+neither an `arg` here nor a `default` or `defaultexpr` of its own, and is not
+`nullable`, is a load-time error.
 
 ### `embedded`
 
@@ -2132,6 +2143,7 @@ Validation runs once, at load, before any data is read. It checks:
 - Every `arg` names a `parameter` of the subreport it belongs to, once.
 - Every deferred `stretch` field and every deferred `barcode` has a placeholder.
 - Every `parameter` a subreport's layout requires has an `arg` or a default.
+  A `nullable` parameter is not required.
 - `subreport` has exactly one of `template` / `embedded`, sits on a `detail`,
   on a `title` without `swapheader` or on a `summary` without `swapfooter`,
   and does not combine `inline` with `ownpageno`.
