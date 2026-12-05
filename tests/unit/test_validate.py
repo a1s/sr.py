@@ -3,8 +3,9 @@
 The corpus in ``tests/templates/broken`` is where each rule is exercised
 end to end; what is here is the reasoning a rule is built on: reading
 ``FINAL.`` names out of an expression, which property a misplaced
-``FINAL`` or ``evaltime`` is named by, recognising a literal, and
-deciding which elements give a band a height.
+``FINAL`` or ``evaltime`` is named by, where a band that an inline
+subreport may not have is reported, recognising a literal, and deciding
+which elements give a band a height.
 
 """
 
@@ -15,12 +16,13 @@ from pathlib import Path
 import pytest
 
 from sr.expr import compile_expression
-from sr.template import load_text
+from sr.template import load, load_text
 from sr.template.load import Loaded
 from sr.template.model import Element, Xref
 from sr.template.validate import contributes, final_names, literal
 
 FONT = Path(__file__).resolve().parents[2] / "example" / "fonts" / "Go-Regular.ttf"
+BROKEN = Path(__file__).resolve().parents[1] / "templates" / "broken"
 
 
 def built(detail: str, height: str = " height=20") -> Loaded:
@@ -246,3 +248,33 @@ report name="probe" {{
     said = "\n".join(str(one) for one in loaded.errors)
     assert "'outer_total' is neither" in said
     assert "inner_total" not in said
+
+
+# -- where an inline subreport's bands are reported -------------------
+
+
+def test_a_band_of_an_inline_template_is_reported_at_the_subreport() -> None:
+    # The host's collector names the host's file, so a node path from
+    # the other file would read as one in the host.
+    host = BROKEN / "inline-bands.kdl"
+    inner = (BROKEN / "inline-bands.inc.kdl").resolve()
+    errors = load(host).errors
+    assert [one.location.file for one in errors] == [str(host)] * 4
+    assert {str(one.location.path) for one in errors} == {
+        "report > layout > detail > subreport"
+    }
+    assert {one.location.prop for one in errors} == {"template"}
+    named = [one.message.rpartition("; this one is at ")[2] for one in errors]
+    assert named == [
+        f"{inner}: report > layout > {band}"
+        for band in ("header", "footer", "title", "summary")
+    ]
+
+
+def test_a_band_of_an_inline_embedded_layout_is_reported_where_it_is() -> None:
+    errors = load(BROKEN / "subreport-inline.kdl").errors
+    (header,) = (one for one in errors if "defines no header" in one.message)
+    band = 'report > layout > embedded "one" > header'
+    assert str(header.location.path) == band
+    assert header.location.prop is None
+    assert "this one is at" not in header.message

@@ -1,0 +1,21 @@
+// broken/inline-bands.kdl -- an inline subreport whose template file has bands it does not own.
+//
+// Each error is about a band in inline-bands.inc.kdl, and it is an error
+// only because this report runs that layout inline.  So it is reported here,
+// at the subreport node, and names the other file and the band in it.
+//
+// expect: so its layout defines no header; this one is at
+// expect: so its layout defines no footer; this one is at
+// expect: cannot swap with a page header it does not own; this one is at
+// expect: cannot swap with a page footer it does not own; this one is at
+
+report name="probe" {
+  font "body" file="../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" {
+    style font="body" color="black"
+    detail height=10 {
+      field text="x"
+      subreport template="inline-bands.inc.kdl" seq=1 data="[]" inline=#true
+    }
+  }
+}
