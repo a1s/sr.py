@@ -1,0 +1,18 @@
+// broken/inline-bands.inc.kdl -- the layout `inline-bands` runs inline.
+//
+// Not a case of its own: it is a valid template, and what makes the pair
+// invalid is that `inline-bands` runs it inline while it has a page
+// header and footer and swaps its title and summary with them.
+// The `.inc.kdl` suffix keeps the corpus driver from loading it on its own.
+
+report name="inner" {
+  font "body" file="../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" {
+    style font="body" color="black"
+    header height=5 { field text="h" }
+    title swapheader=#true height=5 { field text="t" }
+    detail height=10 { field text="y" }
+    summary swapfooter=#true height=5 { field text="s" }
+    footer height=5 { field text="f" }
+  }
+}

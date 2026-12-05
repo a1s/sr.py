@@ -40,7 +40,7 @@ import ast
 from dataclasses import dataclass, field
 
 from sr.barcode.readable import unreadable
-from sr.errors import Diagnostic, Diagnostics, NodePath
+from sr.errors import Diagnostic, Diagnostics, Location, NodePath
 from sr.expr import GLOBALS, GROUP_SUFFIXES, PREDEFINED, Expression, FinalNames
 from sr.template.load import (
     bands_of,
@@ -1160,22 +1160,28 @@ def inline_rules(visit: Visit, subreport: Subreport, target: Nesting) -> None:
     if isinstance(target, Layout | Embedded):
         for band, name in ((target.header, "header"), (target.footer, "footer")):
             if band is not None:
-                visit.diagnostics.error(
+                not_owned(
+                    visit,
+                    subreport,
+                    band,
                     "an inline subreport does not own the pages it prints on,"
                     f" so its layout defines no {name}",
-                    path=band.path,
                 )
     if target.title is not None and target.title.swapheader:
-        visit.diagnostics.error(
+        not_owned(
+            visit,
+            subreport,
+            target.title,
             "an inline subreport's title cannot swap with a page header"
             " it does not own",
-            path=target.title.path,
         )
     if target.summary is not None and target.summary.swapfooter:
-        visit.diagnostics.error(
+        not_owned(
+            visit,
+            subreport,
+            target.summary,
             "an inline subreport's summary cannot swap with a page footer"
             " it does not own",
-            path=target.summary.path,
         )
     host = visit.report.layout
     if not isinstance(target, Layout) or host is None:
@@ -1188,6 +1194,33 @@ def inline_rules(visit: Visit, subreport: Subreport, target: Nesting) -> None:
             path=subreport.path,
             prop="template",
         )
+
+
+def not_owned(visit: Visit, subreport: Subreport, band: Section, rule: str) -> None:
+    """Report a band that an ``inline`` subreport's layout may not have.
+
+    The band is only wrong because the host runs the layout inline,
+    so it is a fault of the pair rather than of either file.
+    An ``embedded`` layout is in the host's own file, so the band
+    is named there.  A ``template=`` layout is in a file of its own,
+    which the host's collector does not name: the error goes on the
+    ``subreport`` node that runs it inline, as the page size check does,
+    and says which file and node hold the band.
+
+    Args:
+        visit: The host document and its collectors.
+        subreport: The node that runs the layout inline.
+        band: The band the layout may not have.
+        rule: What is wrong, without its location.
+
+    """
+    if subreport.report is None:
+        visit.diagnostics.error(rule, path=band.path)
+        return
+    where = Location(file=subreport.report.file, path=band.path)
+    visit.diagnostics.error(
+        f"{rule}; this one is at {where}", path=subreport.path, prop="template"
+    )
 
 
 # -- outlines ---------------------------------------------------------

@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Fix reporting disallowed band errors for inline subreports.
+
 ## [0.3.0] - 2026-11-29
 
 - Read the first record ahead at the beginning before the record loop starts.
