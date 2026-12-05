@@ -46,3 +46,4 @@ def nothing_kept() -> Iterator[None]:
     forget_typefaces()
     yield
     forget_host_catalog()
+    forget_typefaces()
