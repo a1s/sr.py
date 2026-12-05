@@ -133,6 +133,23 @@ with engine.connect() as connection:
     result = build_records(Path("minimal.kdl"), rows)
 ```
 
+A build given a path loads the template again. Both functions also take
+a template that is already loaded, as `sr.template.load` returns it,
+so a program that prints one template many times loads it once:
+
+```python
+from sr.template import load
+
+template = load(Path("minimal.kdl"))
+declared = [one.name for one in template.require().parameters]
+for batch in batches:
+    result = build_records(template, batch)
+```
+
+A loaded template builds as it was loaded, so `Options.accepted` and
+`Options.strict_names` do not apply to it. `sr.template.load` takes them
+as its own options, `sr.template.Options(accepted=..., strict=...)`.
+
 A template that names a `typeface` rather than a font file makes the first
 build enumerate the machine's fonts, which takes a few seconds. Later builds
 in the same process reuse that table while the font files are unchanged.

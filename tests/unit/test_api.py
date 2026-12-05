@@ -22,11 +22,13 @@ import pytest
 
 from sr import api, settle
 from sr.api import Options, build, build_records
-from sr.errors import BuildError, ParameterError, UnknownParameter
+from sr.errors import BuildError, ParameterError, TemplateError, UnknownParameter
 from sr.fonts.hostenum import Catalog
 from sr.fonts.resolve import Resolver
 from sr.printout.model import Printout, Text
 from sr.printout.write import write_jsonl
+from sr.template import load, load_text
+from sr.template.load import Options as LoadOptions
 
 ROOT = Path(__file__).resolve().parents[2]
 REGULAR = (ROOT / "example" / "fonts" / "Go-Regular.ttf").as_posix()
@@ -298,3 +300,84 @@ def test_a_record_that_is_not_one_is_refused_by_its_index(tmp_path: Path) -> Non
     with pytest.raises(BuildError) as refused:
         printed(tmp_path, [{"name": "x"}, "y"])
     assert str(refused.value) == "record 1: want a mapping or an object, got str"
+
+
+# -- a template loaded once -------------------------------------------
+
+UNKNOWN = '  garnish "parsley"'
+
+
+def test_a_loaded_template_prints_as_its_path_does() -> None:
+    """One load serves every build that is given it.
+
+    Both ways of passing the records take it, and the second round
+    prints what the first did, so a build leaves nothing behind
+    on the load it was given.
+
+    """
+    template = SAKILA / "sakila.kdl"
+    data = SAKILA / "payments.jsonl"
+    asked = Options(build_time="2026-08-04T09:12:44Z", strict_fonts=True)
+    expected = serialized(build(template, data, asked).printout)
+    loaded = load(template)
+    for _ in range(2):
+        assert serialized(build(loaded, data, asked).printout) == expected
+        from_rows = build_records(loaded, payments(), asked)
+        assert serialized(from_rows.printout) == expected
+
+
+def test_a_loaded_template_is_not_read_again(tmp_path: Path) -> None:
+    """A build given the load prints the version that was loaded.
+
+    A program loads a template to learn the parameters it declares,
+    and then builds it.  The file may change in between, and the build
+    does not see the change.
+
+    """
+    path = written(tmp_path)
+    loaded = load(path)
+    path.write_text("not a template", encoding="utf-8")
+    asked = Options(build_time="2026-08-04T09:12:44Z", strict_fonts=True)
+    assert build(loaded, rows(tmp_path), asked).printout.pages
+
+
+def test_a_loaded_template_keeps_the_warnings_of_its_load(tmp_path: Path) -> None:
+    """An unknown name reaches the header however the template came.
+
+    It is found while the template is read, so it is the load that holds
+    it, and the reason a build takes the load rather than its report.
+
+    """
+    path = written(tmp_path, UNKNOWN)
+    asked = Options(build_time="2026-08-04T09:12:44Z", strict_fonts=True)
+    from_path = build(path, rows(tmp_path), asked)
+    from_load = build(load(path), rows(tmp_path), asked)
+    assert [one.kind for one in from_path.printout.warnings] == ["unknown"]
+    assert from_load.printout.warnings == from_path.printout.warnings
+    assert from_load.notes == from_path.notes
+
+
+def test_a_loaded_template_names_were_judged_by_its_load(tmp_path: Path) -> None:
+    """``strict_names`` and ``accepted`` reach only a load the build makes.
+
+    A template given loaded was read with what its own load was asked,
+    so the same options refuse the path and build the lenient load.
+
+    """
+    path = written(tmp_path, UNKNOWN)
+    asked = Options(
+        build_time="2026-08-04T09:12:44Z", strict_fonts=True, strict_names=True
+    )
+    with pytest.raises(TemplateError):
+        build(path, rows(tmp_path), asked)
+    lenient = build(load(path), rows(tmp_path), asked).printout
+    assert [one.kind for one in lenient.warnings] == ["unknown"]
+    with pytest.raises(TemplateError):
+        build(load(path, LoadOptions(strict=True)), rows(tmp_path))
+
+
+def test_a_load_that_found_errors_does_not_build(tmp_path: Path) -> None:
+    loaded = load_text('report name="Broken" {\n  layout\n}\n')
+    with pytest.raises(TemplateError) as refused:
+        build(loaded, rows(tmp_path))
+    assert refused.value.diagnostics == loaded.errors

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Accept a loaded template in `build` and `build_records`.
 - Fix reporting disallowed band errors for inline subreports.
 
 ## [0.3.0] - 2026-11-29
