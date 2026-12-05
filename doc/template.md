@@ -1784,8 +1784,9 @@ A `font` node naming a `typeface` is resolved by trying, in order:
 
 1. An explicit `file` or `data` on the `font` node. If either is present,
    resolution ends there and failure is an error.
-2. [Host enumeration](#host-enumeration): every font the machine has, matched by
-   family and style.
+2. [Host enumeration](#host-enumeration): every font the machine has,
+   matched by family and style, or the files a program
+   [registered](#registered-typefaces) for the family.
 3. The [**family alias** table](#the-family-alias-table), each alias then
    looked for by step 2.
 4. A last-resort [substitute](#the-substitute-face).
@@ -2017,6 +2018,69 @@ in the printout would attach a permanent, unfixable warning to every report
 and teach the reader to ignore the list that also carries missing glyphs
 and overflow. A file that *would* have answered a lookup and could not
 be read is a different matter, and is a warning.
+
+### Registered typefaces
+
+A program that builds many documents can name the files of a typeface
+before it builds, and spare every build the look at the host
+that step 2 otherwise takes:
+
+```python
+from sr.api import register_typeface
+
+register_typeface("Corporate Sans", "fonts/CorporateSans-Regular.ttf")
+register_typeface("Corporate Sans", "fonts/CorporateSans-Bold.ttf")
+```
+
+**A registered family is looked up among its registered faces,
+and the host is not consulted for it.** That holds wherever the chain
+would look the family up on the host: as the `typeface` at step 2,
+and as an alias at step 3. The lookup is otherwise the one
+[host enumeration](#host-enumeration) describes. The name is matched
+whole with case folded, and the style relaxes in the same order,
+but only within the registered faces. A family registered in regular
+alone sets a bold `font` node in its regular face, as a machine holding
+only that face would. A family registered in bold alone has nothing
+a regular node relaxes to, and that lookup is a miss: the host's
+regular face is not taken in its place. The faces a program registers
+for a family are the whole of that family, on any machine.
+
+**The printout records a registered face as one found on the host.**
+`resolvedBy` is `host`, or `alias` at step 3, and `resolvedFile`
+is the absolute path, since the file is the program's and not
+the template's.
+
+**A face is registered under its own [style bits](#host-enumeration).**
+Each call names one file, so a typeface's four styles are four calls.
+A face registered for a style replaces the one an earlier call
+registered for it. A face's family name is not compared with
+the typeface, so a program may register Arial's files as `Helvetica`.
+The one exception is a collection, which may hold several families:
+where some of its faces are of the family named, only those are
+registered, and where none is, all of them are. Of two faces of one
+file that have one style, the first in the file is kept.
+
+**A file is refused when it is registered**, not when a build needs it.
+Registering reads the file and opens every face in it, and a file
+that will not read or a face that will not open is an error,
+with nothing of the file registered. A build opens the face again,
+and if it will not open by then, that is an error too, rather than
+a reason to look further. The program named that file, as a template
+names a `file`, and setting the text in another face would print
+what neither of them asked for.
+
+Registrations last for the life of the process, and a build reads
+the ones made before it began. `sr.api.forget_typefaces()` drops them.
+
+The alias table is still consulted after the host. A template asking
+for `Helvetica` where the program registered Arial looks `Helvetica`
+up on the host first, because a machine that has it must win.
+A program that means to skip the host registers the names
+its templates use.
+
+[Strict mode](#font-resolution) is not changed. A registered typeface
+is still a `typeface`, and its file is the program's choice rather than
+the template's, so a strict build refuses it as it would any other.
 
 ### The substitute face
 

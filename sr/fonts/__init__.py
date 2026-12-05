@@ -1,10 +1,11 @@
 """Fonts: finding a face, describing it, and measuring text with it.
 
-Four modules, layered downward and importing in that order:
+Five modules, layered downward and importing in that order:
 
 =============  ============================================================
 ``face``       one face: its names, its style bits, its advances
 ``hostenum``   every face the machine has, in one family and style table
+``registry``   the files a program registered for a typeface
 ``resolve``    the four-step chain of doc/template.md#font-resolution
 ``text``       measurement and the line breaking of doc/layout.md
 =============  ============================================================
@@ -42,6 +43,12 @@ from sr.fonts.hostenum import (
     host_catalog,
     host_sources,
 )
+from sr.fonts.registry import (
+    Registry,
+    forget_typefaces,
+    register_typeface,
+    registered_typefaces,
+)
 from sr.fonts.resolve import ALIASES, Resolution, Resolver, aliases_for
 from sr.fonts.text import (
     LEADING,
@@ -60,6 +67,7 @@ __all__ = [
     "Face",
     "Metrics",
     "Origin",
+    "Registry",
     "Resolution",
     "Resolver",
     "Source",
@@ -70,6 +78,7 @@ __all__ = [
     "enumerate_faces",
     "faces_in",
     "forget_host_catalog",
+    "forget_typefaces",
     "host_catalog",
     "host_sources",
     "missing_glyph",
@@ -77,6 +86,8 @@ __all__ = [
     "open_face",
     "quote_char",
     "read_faces",
+    "register_typeface",
+    "registered_typefaces",
     "sniff",
     "wrap",
 ]
