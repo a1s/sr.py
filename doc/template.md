@@ -2136,10 +2136,11 @@ Validation runs once, at load, before any data is read. It checks:
   on a `title` without `swapheader` or on a `summary` without `swapfooter`,
   and does not combine `inline` with `ownpageno`.
 - An `inline` subreport's layout defines no `header`, no `footer`, no `swapheader`
-  title and no `swapfooter` summary, and runs at the page size of the report that
-  invokes it. Each of these is wrong only because that report runs the layout
-  inline. So where the layout is a `template=` file, the error is reported at
-  the `subreport` node's `template`, and names the band and the file it is in.
+  title and no `swapfooter` summary, and runs at the page size of the report
+  that invokes it. Each of the band rules is wrong only because that report
+  runs the layout inline. So where the layout is a `template=` file, the error
+  is reported at the `subreport` node's `template`, and names the band
+  and the file it is in.
 - No `subreport template=` chain reaches the template it started from.
 - Every `subreport embedded=` names a layout in scope where it is written, and
   no two embedded layouts in one scope chain share a name.

@@ -3,9 +3,9 @@
 The corpus in ``tests/templates/broken`` is where each rule is exercised
 end to end; what is here is the reasoning a rule is built on: reading
 ``FINAL.`` names out of an expression, which property a misplaced
-``FINAL`` or ``evaltime`` is named by, which file and node a band
-an inline subreport may not have is named by, recognising a literal,
-and deciding which elements give a band a height.
+``FINAL`` or ``evaltime`` is named by, where a band that an inline
+subreport may not have is reported, recognising a literal, and deciding
+which elements give a band a height.
 
 """
 

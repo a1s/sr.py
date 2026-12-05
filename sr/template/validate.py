@@ -1196,7 +1196,12 @@ def inline_rules(visit: Visit, subreport: Subreport, target: Nesting) -> None:
         )
 
 
-def not_owned(visit: Visit, subreport: Subreport, band: Section, rule: str) -> None:
+def not_owned(
+    visit: Visit,
+    subreport: Subreport,
+    band: Section,
+    rule: str,
+) -> None:
     """Report a band that an ``inline`` subreport's layout may not have.
 
     The band is only wrong because the host runs the layout inline,
