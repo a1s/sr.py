@@ -22,10 +22,15 @@ The template comes one of two ways too.  A path is loaded again
 by every build that is given it.  What :func:`sr.template.load`
 returned is built as it is, so a caller that builds one template
 many times, or reads its parameters before the first build,
-loads it once, and every build reads the same version of it.
+loads it once, and every build reads the same version of it
+and of the templates its subreports name.  The fonts, images,
+and `data` files it names are still read by each build.
 The build takes the whole load rather than only its report,
 because a warning the load raised with a kind belongs in
 the printout header, and a report alone has lost it.
+How a load judges names is settled when it loads,
+so ``strict_names`` and ``accepted`` beside a loaded template
+would go nowhere, and they are refused rather than ignored.
 
 A build that looks a `typeface` up on the host enumerates the machine's
 fonts the first time, and later builds in the process reuse that table
@@ -55,7 +60,7 @@ from sr.settle import blob_bytes, parameter_values, resolve_fonts
 from sr.template import load as load_template
 from sr.template.load import Loaded
 from sr.template.load import Options as LoadOptions
-from sr.template.model import Records
+from sr.template.model import Records, Report
 
 __all__ = [
     "Options",
@@ -76,9 +81,11 @@ class Options:
         build_time: What fixes ``BUILD_TIME``, as RFC 3339.
         strict_fonts: Resolve only fonts the template names by path.
         strict_names: Refuse an unknown node or property,
-            in a template the build loads.
+            in a template the build loads; refused beside
+            a loaded one, which its own load judged.
         accepted: Names to take without a warning,
-            in a template the build loads.
+            in a template the build loads; refused beside
+            a loaded one, as ``strict_names`` is.
         allow_overflow: Record an oversized band as a warning.
         verbose: Collect the host font diagnostics, which are
             about the machine rather than the document and are
@@ -132,14 +139,15 @@ def build(
 
     Args:
         template: The template file, or what :func:`sr.template.load`
-            returned for it, which is built as it was loaded:
-            ``Options.accepted`` and ``Options.strict_names``
-            do not apply to it.
+            returned for it, which is built as it was loaded.
         data: The records, as a path or an open stream;
             ``None`` for a template that runs over no records at all.
         options: What the run asks for; the defaults otherwise.
 
     Raises:
+        TypeError: The template is a report rather than its load.
+        ValueError: The template is loaded, and ``options`` sets
+            ``strict_names`` or ``accepted``, which only a load reads.
         TemplateError: The template did not load or did not validate.
         ParameterError: A value in ``Options.params`` will not parse,
             or names a parameter the template does not declare.
@@ -169,14 +177,15 @@ def build_records(
 
     Args:
         template: The template file, or what :func:`sr.template.load`
-            returned for it, which is built as it was loaded:
-            ``Options.accepted`` and ``Options.strict_names``
-            do not apply to it.
+            returned for it, which is built as it was loaded.
         records: The records, in order: a list, a query's result,
             or any other iterable, which is read once.
         options: What the run asks for; the defaults otherwise.
 
     Raises:
+        TypeError: The template is a report rather than its load.
+        ValueError: The template is loaded, and ``options`` sets
+            ``strict_names`` or ``accepted``, which only a load reads.
         TemplateError: The template did not load or did not validate.
         ParameterError: A value in ``Options.params`` will not parse,
             or names a parameter the template does not declare.
@@ -207,6 +216,9 @@ def applied(
         options: What the run asks for; the defaults otherwise.
 
     Raises:
+        TypeError: The template is a report rather than its load.
+        ValueError: The template is loaded, and ``options`` sets
+            ``strict_names`` or ``accepted``, which only a load reads.
         TemplateError: The template did not load or did not validate.
         ParameterError: A value in ``Options.params`` will not parse,
             or names a parameter the template does not declare.
@@ -215,13 +227,7 @@ def applied(
 
     """
     asked = options or Options()
-    if isinstance(template, Loaded):
-        loaded = template
-    else:
-        loaded = load_template(
-            Path(template),
-            LoadOptions(accepted=asked.accepted, strict=asked.strict_names),
-        )
+    loaded = loaded_from(template, asked)
     report = loaded.require()
     built = build_time_of(asked.build_time)
     parameters = parameter_values(report, asked.params, built)
@@ -250,6 +256,47 @@ def applied(
     # Read after the build, since a subreport resolves its fonts when it runs.
     diagnostics = resolver.diagnostics if asked.verbose else ()
     return Result(printout, printout.warnings, notes, diagnostics)
+
+
+def loaded_from(template: Path | str | Loaded, asked: Options) -> Loaded:
+    """Return the load a build works from, loading a path.
+
+    A loaded template has had its names judged by its own load,
+    so ``strict_names`` or ``accepted`` beside it would go nowhere,
+    and it would build as leniently as it was loaded.  They are refused,
+    as a value for a parameter the template does not declare is.
+
+    Args:
+        template: The template file, or the load of it.
+        asked: What the run asks for.
+
+    Raises:
+        TypeError: The template is a report rather than its load.
+        ValueError: The template is loaded, and ``asked`` sets
+            ``strict_names`` or ``accepted``.
+
+    """
+    if isinstance(template, Report):
+        raise TypeError(
+            "a Report has lost the warnings its load raised: "
+            "pass what sr.template.load returned instead"
+        )
+    if not isinstance(template, Loaded):
+        return load_template(
+            Path(template),
+            LoadOptions(accepted=asked.accepted, strict=asked.strict_names),
+        )
+    if asked.strict_names:
+        raise ValueError(
+            "Options.strict_names does not reach a loaded template: "
+            "give sr.template.load sr.template.Options(strict=True)"
+        )
+    if asked.accepted:
+        raise ValueError(
+            "Options.accepted does not reach a loaded template: "
+            "give sr.template.load sr.template.Options(accepted=...)"
+        )
+    return template
 
 
 def build_time_of(given: str | None) -> Time:

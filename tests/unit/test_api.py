@@ -22,12 +22,17 @@ import pytest
 
 from sr import api, settle
 from sr.api import Options, build, build_records
-from sr.errors import BuildError, ParameterError, TemplateError, UnknownParameter
+from sr.errors import (
+    BuildError,
+    ParameterError,
+    TemplateError,
+    UnknownParameter,
+)
 from sr.fonts.hostenum import Catalog
 from sr.fonts.resolve import Resolver
 from sr.printout.model import Printout, Text
 from sr.printout.write import write_jsonl
-from sr.template import load, load_text
+from sr.template import load, load_text, read
 from sr.template.load import Options as LoadOptions
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -341,7 +346,9 @@ def test_a_loaded_template_is_not_read_again(tmp_path: Path) -> None:
     assert build(loaded, rows(tmp_path), asked).printout.pages
 
 
-def test_a_loaded_template_keeps_the_warnings_of_its_load(tmp_path: Path) -> None:
+def test_a_loaded_template_keeps_the_warnings_of_its_load(
+    tmp_path: Path,
+) -> None:
     """An unknown name reaches the header however the template came.
 
     It is found while the template is read, so it is the load that holds
@@ -357,23 +364,86 @@ def test_a_loaded_template_keeps_the_warnings_of_its_load(tmp_path: Path) -> Non
     assert from_load.notes == from_path.notes
 
 
-def test_a_loaded_template_names_were_judged_by_its_load(tmp_path: Path) -> None:
-    """``strict_names`` and ``accepted`` reach only a load the build makes.
+def test_a_load_judges_names_as_the_build_would(tmp_path: Path) -> None:
+    """A caller asks of its own load what a build asks of the one it makes.
 
-    A template given loaded was read with what its own load was asked,
-    so the same options refuse the path and build the lenient load.
+    ``accepted`` takes the unknown name in silence either way,
+    and ``strict`` refuses it either way.
 
     """
     path = written(tmp_path, UNKNOWN)
-    asked = Options(
+    named = frozenset({"garnish"})
+    asked = Options(build_time="2026-08-04T09:12:44Z", strict_fonts=True)
+    quiet = Options(
+        build_time="2026-08-04T09:12:44Z", strict_fonts=True, accepted=named
+    )
+    strict = Options(
         build_time="2026-08-04T09:12:44Z", strict_fonts=True, strict_names=True
     )
+    assert build(path, rows(tmp_path), quiet).printout.warnings == ()
+    silenced = load(path, LoadOptions(accepted=named))
+    assert build(silenced, rows(tmp_path), asked).printout.warnings == ()
     with pytest.raises(TemplateError):
-        build(path, rows(tmp_path), asked)
-    lenient = build(load(path), rows(tmp_path), asked).printout
-    assert [one.kind for one in lenient.warnings] == ["unknown"]
+        build(path, rows(tmp_path), strict)
     with pytest.raises(TemplateError):
-        build(load(path, LoadOptions(strict=True)), rows(tmp_path))
+        build(load(path, LoadOptions(strict=True)), rows(tmp_path), asked)
+
+
+@pytest.mark.parametrize(
+    ("given", "named"),
+    [
+        ({"strict_names": True}, "strict_names"),
+        ({"accepted": frozenset({"garnish"})}, "accepted"),
+    ],
+)
+def test_the_name_options_are_refused_beside_a_loaded_template(
+    tmp_path: Path, given: dict[str, Any], named: str
+) -> None:
+    """They would go nowhere: the load has judged the names already.
+
+    Taken in silence, they would leave the unknown name in the header,
+    or build a template the caller asked to have refused.
+
+    """
+    loaded = load(written(tmp_path, UNKNOWN))
+    asked = Options(
+        build_time="2026-08-04T09:12:44Z",
+        strict_fonts=True,
+        **given,
+    )
+    with pytest.raises(ValueError) as refused:
+        build(loaded, rows(tmp_path), asked)
+    assert str(refused.value).startswith(f"Options.{named} does not reach")
+
+
+def test_a_report_without_its_load_is_refused(tmp_path: Path) -> None:
+    """A report alone has lost the warnings its load raised.
+
+    It is what ``sr.template.read`` returns, so the error says what
+    to pass instead, rather than leave ``Path`` to refuse it.
+
+    """
+    report = read(written(tmp_path, UNKNOWN))
+    with pytest.raises(TypeError) as refused:
+        build(report, rows(tmp_path))  # type: ignore[arg-type]
+    assert "pass what sr.template.load returned" in str(refused.value)
+
+
+def test_a_template_from_text_finds_its_files_where_it_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative path in it means the working directory of the load.
+
+    A build may run after the program has moved elsewhere,
+    and the font it names is still found where the template meant.
+
+    """
+    text = BODY.replace("FACE", "fonts/Go-Regular.ttf")
+    monkeypatch.chdir(ROOT / "example")
+    loaded = load_text(text.replace("PARAMETERS", ""))
+    monkeypatch.chdir(tmp_path)
+    asked = Options(build_time="2026-08-04T09:12:44Z", strict_fonts=True)
+    assert build(loaded, rows(tmp_path), asked).printout.pages
 
 
 def test_a_load_that_found_errors_does_not_build(tmp_path: Path) -> None:
