@@ -161,6 +161,25 @@ For the changes that check cannot see, listed under
 [host enumeration](https://github.com/a1s/sr.py/blob/main/doc/template.md#host-enumeration),
 `sr.api.forget_host_catalog()` drops the kept table.
 
+That check still walks the font directories on every build. A program
+that knows where its fonts are can register them instead, and a build
+then finds a registered typeface without looking at the host at all:
+
+```python
+from sr.api import register_typeface
+
+register_typeface("Arial", "C:/Windows/Fonts/arial.ttf")
+register_typeface("Arial", "C:/Windows/Fonts/arialbd.ttf")
+```
+
+Each file is registered under the style its own style bits give it,
+so a bold file is the bold face. The faces registered for a family
+are the whole family: a style none of them relaxes to is not looked
+for on the host. `sr.api.forget_typefaces()` drops every registration,
+and a strict build still refuses a `typeface`, registered or not.
+[doc/template.md](https://github.com/a1s/sr.py/blob/main/doc/template.md#registered-typefaces)
+has the rest.
+
 Rendering is a separate step too, and takes the printout in memory
 or one read back from a file. Both give the same bytes:
 

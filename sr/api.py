@@ -38,6 +38,13 @@ while the font files are unchanged.  :func:`forget_host_catalog` is
 re-exported here for the changes that check cannot see, which
 doc/template.md#host-enumeration lists.
 
+That check is still a walk of the font directories on every build.
+A program that knows its fonts' files registers them instead,
+with :func:`register_typeface`, and a build then finds a registered
+typeface without looking at the host at all.  :func:`forget_typefaces`
+drops the registrations.  doc/template.md#registered-typefaces
+says how a registered family is looked up.
+
 """
 
 from __future__ import annotations
@@ -54,6 +61,7 @@ from sr.expr import Record, Time
 from sr.expr.builtins import parse_time
 from sr.expr.golayout import RFC3339
 from sr.fonts.hostenum import forget_host_catalog
+from sr.fonts.registry import forget_typefaces, register_typeface
 from sr.layout.loop import Build, Builder
 from sr.printout.model import Printout
 from sr.settle import blob_bytes, parameter_values, resolve_fonts
@@ -69,6 +77,8 @@ __all__ = [
     "build_records",
     "build_time_of",
     "forget_host_catalog",
+    "forget_typefaces",
+    "register_typeface",
 ]
 
 

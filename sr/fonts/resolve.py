@@ -6,7 +6,8 @@ and this is what turns either into a face that can be measured with:
 1. An explicit ``file`` or ``data``.  Resolution ends there, and
    failure is an error rather than a reason to look further.
 2. [Host enumeration](:mod:`sr.fonts.hostenum`), matched by family
-   and style.
+   and style.  A family a program registered is looked up among
+   its registered faces instead: see :mod:`sr.fonts.registry`.
 3. The **family alias** table, each alias then looked for by step 2.
 4. The **substitute** face, which is a guess and says so.
 
@@ -23,7 +24,9 @@ of a build that does not depend on the machine.  :class:`Resolver`
 asks for the catalog on the first `typeface` that needs it, and
 :func:`sr.fonts.hostenum.host_catalog` builds it once per process
 rather than once per build, enumerating again only when a font file
-the machine offers has changed.
+the machine offers has changed.  Checking that is a walk of the font
+directories on every build, and a template whose every `typeface`
+is registered skips it, because no lookup reaches the host.
 
 Three things come out of a resolution besides the face: which step
 produced it, what the printout should record, and any warnings.
@@ -63,6 +66,7 @@ from sr.fonts.hostenum import (
     host_sources,
     substitute_candidates,
 )
+from sr.fonts.registry import Registry, registered_typefaces
 from sr.template.model import Font
 
 __all__ = [
@@ -187,6 +191,10 @@ class Resolver:
     could not see, so the build forgets it, takes a freshly enumerated
     one, and asks again: see :meth:`retake`.
 
+    The typefaces a program registered are held the same way.
+    The resolver takes the registrations made before it was made,
+    and a registration made while the build runs is for the next one.
+
     :meth:`reading` is how it moves from one document to the next;
     `basedir` and `blobs` belong to whichever it is reading now, since
     a subreport resolves a `file` against its own directory and finds
@@ -197,6 +205,7 @@ class Resolver:
         blobs: The report's ``data`` nodes, by name.
         strict: Whether ``--strict-fonts`` is set,
             which stops the chain after step 1.
+        registry: The typefaces registered when the build began.
 
     """
 
@@ -208,6 +217,7 @@ class Resolver:
         strict: bool = False,
         catalog: Catalog | None = None,
         platform: str | None = None,
+        registry: Registry | None = None,
     ) -> None:
         """Hold what resolving a report's fonts will need.
 
@@ -219,12 +229,17 @@ class Resolver:
             catalog: A host table to use instead of enumerating,
                 which is how a test asks about a machine it is not running on.
             platform: The platform to answer for; this one by default.
+            registry: The registered typefaces to use instead of
+                the ones the program registered so far.
 
         """
         self.basedir = Path() if basedir is None else basedir
         self.blobs = {} if blobs is None else blobs
         self.strict = strict
         self.platform = platform
+        if registry is None:
+            registry = registered_typefaces()
+        self.registry = registry
         self.catalog = catalog
         # A table handed in is the caller's, and is never retaken.
         self.kept = catalog is None
@@ -316,11 +331,11 @@ class Resolver:
                 "strict mode admits only a font the template names by file "
                 f"or data, and this one asks for typeface {quote(typeface)}"
             )
-        found = self.from_host(font, typeface)
+        found = self.looked_up(font, typeface)
         if found is not None:
             return found
         for alias in aliases_for(typeface):
-            found = self.from_host(font, alias, step="alias")
+            found = self.looked_up(font, alias, step="alias")
             if found is not None:
                 return found
         return self.substituted(font, typeface)
@@ -391,6 +406,67 @@ class Resolver:
         return 0
 
     # -- steps 2 and 3 -------------------------------------------------
+
+    def looked_up(
+        self, font: Font, family: str, step: str = "host"
+    ) -> Resolution | None:
+        """Return the face a family resolves to, or ``None`` for a miss.
+
+        A family a program registered is looked up among its registered
+        faces, and the host is not asked about it, even where none
+        of them has a style the lookup relaxes to.  Any other family
+        is looked up on the host.
+
+        Args:
+            font: The node, for the style it declares.
+            family: The family to look for:
+                the typeface itself at step 2, an alias at step 3.
+            step: Which of :data:`STEPS` this call is.
+
+        Raises:
+            FontError: The registered face the lookup reached
+                will not open.
+
+        """
+        if self.registry.holds(family):
+            return self.from_registry(font, family, step)
+        return self.from_host(font, family, step)
+
+    def from_registry(
+        self,
+        font: Font,
+        family: str,
+        step: str,
+    ) -> Resolution | None:
+        """Return the face registered for a family, or ``None`` for a miss.
+
+        A registered face that will not open is an error rather than
+        a reason to look further, as a ``file`` on a `font` node is.
+        The program named the file, and it opened when it was
+        registered, so failing now means the file changed since.
+        The next style, or the host, would set the text in a face
+        that neither the program nor the template asked for.
+
+        Args:
+            font: The node, for the style it declares.
+            family: The family to look for.
+            step: Which of :data:`STEPS` this call is.
+
+        Raises:
+            FontError: The face will not open.
+
+        """
+        found = self.registry.lookup(family, font.bold, font.italic)
+        if found is None:
+            return None
+        try:
+            face = open_face(Path(str(found.path)), found.index)
+        except FontError as refused:
+            raise FontError(
+                f"typeface {quote(family)} is registered to a face "
+                f"that will not open now: {refused}"
+            ) from None
+        return Resolution(font, face, step)
 
     def from_host(
         self, font: Font, family: str, step: str = "host"

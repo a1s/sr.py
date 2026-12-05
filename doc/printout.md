@@ -351,13 +351,16 @@ of the [resolution chain](template.md#font-resolution) that produced it:
 | | |
 |---|---|
 | `explicit` | the template named a `file` or `data` |
-| `host` | [enumeration](template.md#host-enumeration) of the machine's fonts |
+| `host` | [enumeration](template.md#host-enumeration) of the machine's fonts, or a file a program [registered](template.md#registered-typefaces) for the typeface |
 | `alias` | the family-alias table, then found on the host under the aliased name |
 | `substitute` | the [last resort](template.md#the-substitute-face) — text may overflow, or overlap |
 
 `host` covers every way a face was found on the machine — the Windows registry,
 fontconfig, a directory scan — because nothing observable follows from which
 of them produced it, and `resolvedFile` already says what was opened.
+A file a program registered is one more of those ways. It is recorded
+as `host`, or as `alias` where it was registered for an alias,
+and its `resolvedFile` is absolute, as for any face from the host.
 
 `resolvedFile` follows the [path rule](#paths): relative to the printout when
 `resolvedBy` is `explicit`, because then the template named the file, and absolute
