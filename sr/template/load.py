@@ -214,7 +214,10 @@ def load_text(
         text: The document.
         file: What to name it in diagnostics.
         basedir: What relative paths resolve against; the working
-            directory when the caller names none.
+            directory when the caller names none.  Either is taken
+            as it is when the template loads, so a font or an image
+            it names is found there by every build, wherever the
+            working directory has moved to since.
         options: What to ask of the load; the defaults otherwise.
 
     """
@@ -344,7 +347,9 @@ class Loader:
         Args:
             text: The document.
             file: What to name it in diagnostics.
-            basedir: What relative paths in it resolve against.
+            basedir: What relative paths in it resolve against,
+                resolved here as :meth:`document` resolves
+                a file's own directory.
 
         """
         try:
@@ -352,7 +357,7 @@ class Loader:
         except TemplateError as refused:
             self.diagnostics.extend(refused.diagnostics)
             return None
-        return self.build(document, basedir)
+        return self.build(document, basedir.resolve())
 
     def build(self, document: kdl.Document, basedir: Path) -> Report | None:
         """Turn a parsed document into a report.
