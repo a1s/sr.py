@@ -37,7 +37,15 @@ from sr.errors import (
     ParameterError,
     UnknownParameter,
 )
-from sr.expr import Decimal, FrozenList, Record, Time, evaluate, type_name
+from sr.expr import (
+    Decimal,
+    Duration,
+    FrozenList,
+    Record,
+    Time,
+    evaluate,
+    type_name,
+)
 from sr.fonts.resolve import Resolution, Resolver
 from sr.template.model import Blob, Member, Parameter, Report, parse_text
 
@@ -155,12 +163,16 @@ def supplying(parameter: Parameter, given: Any) -> Callable[[], Any]:
     and is read the way :func:`sr.api.build_records` reads
     a declared record member's value: converted by
     :func:`sr.data.host_value`, then coerced by :func:`sr.data.typed`.
-    ``format`` plays no part there, as it plays none for a time
-    in a member, since only text has a layout to read.
+    A time is kept there, so ``format`` plays no part in reading
+    a ``date`` or a ``datetime``.  Any other scalar is written
+    as text first, and in a `date` or `datetime` parameter
+    that text is read by ``format``, as a member's is.
 
-    ``None`` is refused.  A record member declared `nullable` holds it,
+    ``None`` is refused, and so is an ``Enum`` member whose value
+    is ``None``.  A record member declared `nullable` holds it,
     but no parameter can, and leaving the name out is how a caller
-    asks for the default.
+    asks for the default.  A duration is refused too, since
+    no parameter type is one.
 
     Args:
         parameter: The declaration.
@@ -174,16 +186,23 @@ def supplying(parameter: Parameter, given: Any) -> Callable[[], Any]:
     """
     # What a record member of the same type would be.
     member = Member(
-        parameter.name, parameter.kind, False, parameter.format, parameter.path
+        name=parameter.name,
+        kind=parameter.kind,
+        nullable=False,
+        format=parameter.format,
+        path=parameter.path,
     )
 
     def supplied() -> Any:
         try:
             if isinstance(given, str):
                 return parse_text(parameter.kind, given, parameter.format)
-            if given is None:
+            value = host_value(given)
+            if value is None:
                 raise BadValue(absent(parameter))
-            return typed(host_value(given), member)
+            if isinstance(value, Duration):
+                raise BadValue("no parameter type holds a duration")
+            return typed(value, member)
         except BadValue as refused:
             # A cause is the program's own exception, raised while
             # its object's fields were read, and worth keeping.

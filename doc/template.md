@@ -696,14 +696,18 @@ from sr.api import Options
 Options(params={"due": date(2026, 1, 2), "min_amount": Decimal("10.00")})
 ```
 
-`format` reads text and nothing else, as it does for a record member.
-A value that is not text is read the same whatever layout the template
-declares, so a program needs no layout to supply a date, and a template
-may write its `default` in a local layout without breaking a build
-that gives the parameter a `date`.
+A `date` or a `datetime` is kept as the time it is, so `format` plays
+no part in reading it. A program then needs no layout to supply a date,
+and a template may write its `default` in a local layout without breaking
+a build that gives the parameter a `date`. Any other value is written
+as text first, as it is in a record member, so a number in a `date`
+or `datetime` parameter is read by `format`: with `format="20060102"`,
+`20260102` is 2 January 2026, and with no `format` it is an error.
 
-No parameter is `None`. A record member may be `nullable`, but a parameter
-cannot, and leaving the name out is how a caller takes the default.
+No parameter is `None`, and neither is an `enum.Enum` member whose value
+is `None`. A record member may be `nullable`, but a parameter cannot,
+and leaving the name out is how a caller takes the default. No parameter
+is a `datetime.timedelta` either, since no parameter type is a duration.
 A value that will not read as the declared type is an error naming
 the parameter, as text that does not parse is.
 

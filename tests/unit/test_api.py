@@ -16,6 +16,7 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from enum import Enum
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -182,6 +183,12 @@ class Person:
     last: str
 
 
+class Unset(Enum):
+    """An enumeration with a member that stands for no value."""
+
+    NOTHING = None
+
+
 class Broken(Mapping[str, Any]):
     """A mapping whose values cannot be read, as a driver's row can fail."""
 
@@ -212,6 +219,13 @@ class Broken(Mapping[str, Any]):
             'type="date" format="02.01.2006"',
             'value.format("2006-01-02")',
             "02.01.2026",
+            "2026-01-02",
+        ),
+        # A number is written as text, which the format then reads.
+        (
+            'type="date" format="20060102"',
+            'value.format("2006-01-02")',
+            20260102,
             "2026-01-02",
         ),
         # A time is kept, and one with no zone is in UTC.
@@ -288,6 +302,7 @@ def test_text_is_still_read_by_the_format(tmp_path: Path) -> None:
     assert str(refused.value).startswith("parameter 'value': not a date: ")
 
 
+@pytest.mark.parametrize("given", [None, Unset.NOTHING])
 @pytest.mark.parametrize(
     ("declared", "remedy"),
     [
@@ -302,9 +317,11 @@ def test_none_is_no_parameter_s_value(
     tmp_path: Path,
     declared: str,
     remedy: str,
+    given: Any,
 ) -> None:
+    """An ``Enum`` member is its value, and that may be ``None`` too."""
     with pytest.raises(ParameterError) as refused:
-        shown(tmp_path, declared, "1", None)
+        shown(tmp_path, declared, "1", given)
     said = f"parameter 'value': a parameter is never None{remedy}"
     assert str(refused.value) == said
 
@@ -320,6 +337,18 @@ def test_none_is_no_parameter_s_value(
             'type="decimal"',
             decimal.Decimal("NaN"),
             "not a finite decimal: NaN",
+        ),
+        # With no format, the text a number is written as is RFC 3339.
+        (
+            'type="date"',
+            20260102,
+            "not a date: '20260102' (cannot parse '20260102' as a time:"
+            " wanted '-' at '0102')",
+        ),
+        (
+            'type="int"',
+            timedelta(days=1),
+            "no parameter type holds a duration",
         ),
     ],
 )
