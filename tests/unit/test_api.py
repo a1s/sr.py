@@ -13,8 +13,9 @@ import decimal
 import io
 import json
 import sqlite3
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -126,6 +127,216 @@ def test_a_defaultexpr_may_read_build_time(tmp_path: Path) -> None:
         tmp_path, '  parameter "as_of" type="datetime" defaultexpr="BUILD_TIME"'
     )
     assert built.printout.built == "2026-08-04T09:12:44Z"
+
+
+SHOWN = """
+report name="Shown" {
+  font "body" file="FACE" size=10
+  parameter "value" DECLARED
+  layout width=400 height=200 {
+    style font="body" color="black"
+    detail height=20 { field expr=#"EXPR"# left=0 top=0 width=380 height=12 }
+  }
+}
+"""
+
+# A layout that writes a time with its offset, as RFC 3339 does.
+STAMP = "2006-01-02T15:04:05Z07:00"
+
+EAST = timezone(timedelta(hours=2))
+
+
+def shown(tmp_path: Path, declared: str, expr: str, given: Any) -> list[str]:
+    """Build a template that prints one parameter, and return the text.
+
+    Args:
+        tmp_path: Where to write the template.
+        declared: The `parameter` node's properties.
+        expr: What the one field prints, reading the parameter as ``value``.
+        given: The value the build supplies for it.
+
+    """
+    path = tmp_path / "shown.kdl"
+    text = SHOWN.replace("FACE", REGULAR).replace("DECLARED", declared)
+    path.write_text(text.replace("EXPR", expr), encoding="utf-8")
+    asked = Options(
+        params={"value": given},
+        build_time="2026-08-04T09:12:44Z",
+        strict_fonts=True,
+    )
+    printout = build_records(path, [{}], asked).printout
+    return [
+        line
+        for page in printout.pages
+        for mark in page.marks
+        if isinstance(mark, Text)
+        for line in mark.lines
+    ]
+
+
+@dataclass(frozen=True)
+class Person:
+    """An object with fields, as a program holds one."""
+
+    first: str
+    last: str
+
+
+class Broken(Mapping[str, Any]):
+    """A mapping whose values cannot be read, as a driver's row can fail."""
+
+    def __getitem__(self, key: str) -> Any:
+        """Fail, as reading a closed cursor's row does."""
+        raise RuntimeError("the connection is closed")
+
+    def __iter__(self) -> Iterator[str]:
+        """Return the one name the mapping claims to hold."""
+        return iter(["name"])
+
+    def __len__(self) -> int:
+        """Return how many names the mapping claims to hold."""
+        return 1
+
+
+@pytest.mark.parametrize(
+    ("declared", "expr", "given", "printed"),
+    [
+        # The format reads text, and a date is not text.
+        (
+            'type="date" format="02.01.2006" default="31.12.2005"',
+            'value.format("2006-01-02")',
+            date(2026, 1, 2),
+            "2026-01-02",
+        ),
+        (
+            'type="date" format="02.01.2006"',
+            'value.format("2006-01-02")',
+            "02.01.2026",
+            "2026-01-02",
+        ),
+        # A time is kept, and one with no zone is in UTC.
+        (
+            'type="datetime"',
+            f'value.format("{STAMP}")',
+            datetime(2026, 1, 2, 3, 4, 5),
+            "2026-01-02T03:04:05Z",
+        ),
+        (
+            'type="datetime"',
+            f'value.format("{STAMP}")',
+            datetime(2026, 1, 2, 3, 4, 5, tzinfo=EAST),
+            "2026-01-02T03:04:05+02:00",
+        ),
+        (
+            'type="datetime"',
+            f'value.format("{STAMP}")',
+            date(2026, 1, 2),
+            "2026-01-02T00:00:00Z",
+        ),
+        # A `date` takes the start of the time's day, where it is read.
+        (
+            'type="date"',
+            f'value.format("{STAMP}")',
+            datetime(2026, 1, 2, 23, 30, tzinfo=EAST),
+            "2026-01-02T00:00:00+02:00",
+        ),
+        (
+            'type="decimal"',
+            "str(value * 3)",
+            decimal.Decimal("0.10"),
+            "0.30",
+        ),
+        ('type="decimal"', "str(value * 3)", 7, "21"),
+        ('type="int"', "str(value + 1)", 7, "8"),
+        ('type="float"', "type(value)", 7, "float"),
+        ('type="bool"', "str(value)", True, "True"),
+        ('type="string"', "value", 7, "7"),
+        (
+            'type="object"',
+            'value.name + " " + ",".join(value.tags)',
+            {"name": "Alpha", "tags": ("x", "y")},
+            "Alpha x,y",
+        ),
+        ('type="object"', "value.last", Person("Mary", "Smith"), "Smith"),
+        # Text is JSON for an object, as on a command line.
+        ('type="object"', "value.name", '{"name": "Alpha"}', "Alpha"),
+        (
+            'type="list"',
+            '",".join([one.name for one in value])',
+            [{"name": "Alpha"}, {"name": "Beta"}],
+            "Alpha,Beta",
+        ),
+    ],
+)
+def test_a_value_of_the_program_s_own_is_read_by_the_declared_type(
+    tmp_path: Path, declared: str, expr: str, given: Any, printed: str
+) -> None:
+    """doc/template.md#parameter-values-from-the-library.
+
+    A value that is not text is read as a declared record member's is,
+    and text is parsed as a ``--param`` value is.
+
+    """
+    assert shown(tmp_path, declared, expr, given) == [printed]
+
+
+def test_text_is_still_read_by_the_format(tmp_path: Path) -> None:
+    """Text has a layout, and the format is what reads it."""
+    declared = 'type="date" format="02.01.2006"'
+    with pytest.raises(ParameterError) as refused:
+        shown(tmp_path, declared, "1", "2026-01-02")
+    assert str(refused.value).startswith("parameter 'value': not a date: ")
+
+
+@pytest.mark.parametrize(
+    ("declared", "remedy"),
+    [
+        (
+            'type="date" default="2005-01-01"',
+            "; leave the name out to take the default",
+        ),
+        ('type="date"', ", and this one has no default"),
+    ],
+)
+def test_none_is_no_parameter_s_value(
+    tmp_path: Path,
+    declared: str,
+    remedy: str,
+) -> None:
+    with pytest.raises(ParameterError) as refused:
+        shown(tmp_path, declared, "1", None)
+    said = f"parameter 'value': a parameter is never None{remedy}"
+    assert str(refused.value) == said
+
+
+@pytest.mark.parametrize(
+    ("declared", "given", "said"),
+    [
+        ('type="int"', 1.5, "not an integer: '1.5'"),
+        ('type="string"', 1.5, "want text, got float"),
+        ('type="list"', {"name": "Alpha"}, "want an array, got record"),
+        ('type="int"', {1, 2}, "want a value a record can hold, got set"),
+        (
+            'type="decimal"',
+            decimal.Decimal("NaN"),
+            "not a finite decimal: NaN",
+        ),
+    ],
+)
+def test_a_value_that_will_not_read_names_the_parameter(
+    tmp_path: Path, declared: str, given: Any, said: str
+) -> None:
+    with pytest.raises(ParameterError) as refused:
+        shown(tmp_path, declared, "1", given)
+    assert str(refused.value) == f"parameter 'value': {said}"
+
+
+def test_what_a_value_raised_while_it_was_read_is_kept(tmp_path: Path) -> None:
+    with pytest.raises(ParameterError) as refused:
+        shown(tmp_path, 'type="object"', "1", Broken())
+    said = "reading its fields raised RuntimeError: the connection is closed"
+    assert str(refused.value) == f"parameter 'value': {said}"
+    assert isinstance(refused.value.__cause__, RuntimeError)
 
 
 # -- what comes back --------------------------------------------------

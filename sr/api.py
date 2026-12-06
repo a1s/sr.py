@@ -18,6 +18,11 @@ The records come one of two ways, and the steps are the same for both.
 :func:`build_records` takes them from the caller as Python values,
 such as the rows a database query fetched.
 
+Parameter values come as text, as the command line gives them,
+or as the program's own values, which are read by the declared type
+as a record member's are.  A program that holds a ``date`` then
+passes it as it is, and needs no layout to write it in.
+
 The template comes one of two ways too.  A path is loaded again
 by every build that is given it.  What :func:`sr.template.load`
 returned is built as it is, so a caller that builds one template
@@ -50,7 +55,7 @@ says how a registered family is looked up.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO
@@ -87,7 +92,10 @@ class Options:
     """What a build takes besides the template and the data.
 
     Attributes:
-        params: ``--param`` values, by name, as text.
+        params: Parameter values, by name.  Text is parsed per
+            the declared type, as a ``--param`` value is; any other
+            value is read by that type as a record member's value is,
+            per doc/template.md#parameter-values-from-the-library.
         build_time: What fixes ``BUILD_TIME``, as RFC 3339.
         strict_fonts: Resolve only fonts the template names by path.
         strict_names: Refuse an unknown node or property,
@@ -103,7 +111,7 @@ class Options:
 
     """
 
-    params: dict[str, str] = field(default_factory=dict)
+    params: Mapping[str, Any] = field(default_factory=dict)
     build_time: str | None = None
     strict_fonts: bool = False
     strict_names: bool = False
@@ -159,8 +167,9 @@ def build(
         ValueError: The template is loaded, and ``options`` sets
             ``strict_names`` or ``accepted``, which only a load reads.
         TemplateError: The template did not load or did not validate.
-        ParameterError: A value in ``Options.params`` will not parse,
-            or names a parameter the template does not declare.
+        ParameterError: A value in ``Options.params`` will not read
+            as its declared type, or names a parameter the template
+            does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record will not coerce, or a band will not fit.
 
@@ -197,8 +206,9 @@ def build_records(
         ValueError: The template is loaded, and ``options`` sets
             ``strict_names`` or ``accepted``, which only a load reads.
         TemplateError: The template did not load or did not validate.
-        ParameterError: A value in ``Options.params`` will not parse,
-            or names a parameter the template does not declare.
+        ParameterError: A value in ``Options.params`` will not read
+            as its declared type, or names a parameter the template
+            does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record is not one or will not coerce, or a band will not fit.
 
@@ -230,8 +240,9 @@ def applied(
         ValueError: The template is loaded, and ``options`` sets
             ``strict_names`` or ``accepted``, which only a load reads.
         TemplateError: The template did not load or did not validate.
-        ParameterError: A value in ``Options.params`` will not parse,
-            or names a parameter the template does not declare.
+        ParameterError: A value in ``Options.params`` will not read
+            as its declared type, or names a parameter the template
+            does not declare.
         BuildError: A font did not resolve, a parameter has no value,
             a record will not coerce, or a band will not fit.
 

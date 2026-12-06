@@ -133,6 +133,22 @@ with engine.connect() as connection:
     result = build_records(Path("minimal.kdl"), rows)
 ```
 
+Parameter values may be Python values too. `Options.params` takes text,
+parsed as `--param` parses it, or the program's own values: a `date` for
+a `date` parameter, a `Decimal` for a `decimal` one, or a `dict` for an
+`object`. A value that is not text is read the way a declared member's is,
+so a parameter's `format` applies to text alone, and the program needs
+no layout to supply a date:
+
+```python
+from datetime import date
+
+Options(params={"period_start": date(2005, 6, 1)})
+```
+
+[doc/template.md](https://github.com/a1s/sr.py/blob/main/doc/template.md#parameter-values-from-the-library)
+says how each value is read.
+
 A build given a path loads the template each time. Both functions also take
 a template that is already loaded, as `sr.template.load` returns it,
 so a program that prints one template many times loads it once:
