@@ -846,10 +846,12 @@ both ends of a relationship loaded can be. An error that the object
 raises while its fields are read, as a driver's or an ORM's code can,
 is reported with the record it was reading.
 
-An object or a list that several records hold, such as one heading
-every row refers to, is converted once, when the first of them is read.
-A change the program makes to it while the records are read
-is not seen by the records after.
+When the records are a list or a tuple, an object or a list that several
+of them hold, such as one heading every record refers to, is converted
+once for all of them, which saves time where it is large. Records from
+any other iterable are converted one by one as it gives them, since
+the program may change an object between them, as it does a buffer
+it refills for each record.
 
 A declared member is then coerced as the elements of a subreport's data
 are, since its value is one the program computed rather than text. A value

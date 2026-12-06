@@ -8,6 +8,7 @@ import decimal
 import io
 import numbers
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, timezone
 from enum import Enum
@@ -791,7 +792,7 @@ def test_a_value_nests_a_hundred_deep_at_most() -> None:
         assert str(refused.value) == want
 
 
-def test_an_object_many_rows_hold_is_converted_once() -> None:
+def test_an_object_many_rows_of_a_list_hold_is_converted_once() -> None:
     # One heading every row refers to, declared in one member and not
     # in the other, with items of its own.
     heading = Counted(name="Heading", items=[Pair(1, "x"), Line(2)])
@@ -820,26 +821,32 @@ def test_what_rows_share_converts_as_copies_of_it_would() -> None:
     assert shared == copied
 
 
-def test_a_value_that_contains_itself_is_refused_though_rows_share_a_part() -> None:
-    # The part converts with the first row, and is met again in the loop.
-    part = {"a": 1}
+def test_a_generator_may_refill_what_its_rows_hold_between_them() -> None:
+    # A buffer the program clears and refills for each row it gives.
+    lines: list[str] = []
+
+    def orders() -> Iterator[dict[str, Any]]:
+        for number, items in enumerate([["a", "b"], ["c"], ["d", "e", "f"]]):
+            lines.clear()
+            lines.extend(items)
+            yield {"number": number, "lines": lines}
+
+    rows = records_given(orders(), None)
+    assert [list(row["lines"]) for row in rows] == [["a", "b"], ["c"], ["d", "e", "f"]]
+
+
+def test_a_value_that_contains_itself_is_refused_beside_a_shared_one() -> None:
+    # The second row reuses what the first made of `part` and holds
+    # a loop through `part` too.  What is reused is only ever a value
+    # a row holds directly, with nothing around it to loop back to.
+    part = Counted(a=1)
     looped: dict[str, Any] = {"part": part}
     looped["self"] = looped
     with pytest.raises(BuildError) as refused:
-        records_given([{"v": part}, {"v": looped}], None)
-    assert str(refused.value) == "record 1: member 'v': dict contains itself"
-
-
-def test_a_shared_value_is_held_to_the_depth_limit_where_it_sits() -> None:
-    # Ninety-nine deep fits at the top of a row, and not two lists down.
-    deep = nested(99)
-    with pytest.raises(BuildError) as refused:
-        records_given([{"v": deep}, {"v": [[deep]]}], None)
-    assert str(refused.value) == "record 1: member 'v': nested more than 100 deep"
-    # Met nearer the top than it was made, it is what it became.
-    shallow = nested(98)
-    rows = records_given([{"v": [[shallow]]}, {"v": shallow}], None)
-    assert rows[1]["v"] is rows[0]["v"][0][0]
+        records_given([{"v": part}, {"v": part, "w": looped}], None)
+    assert str(refused.value) == "record 1: member 'w': dict contains itself"
+    # Once for the first row and once inside the loop, not for `v` again.
+    assert part.reads == 2
 
 
 def test_a_subclass_or_a_number_of_another_type_is_the_type_itself() -> None:
