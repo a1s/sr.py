@@ -163,8 +163,9 @@ def supplying(parameter: Parameter, given: Any) -> Callable[[], Any]:
     and is read the way :func:`sr.api.build_records` reads
     a declared record member's value: converted by
     :func:`sr.data.host_value`, then coerced by :func:`sr.data.typed`.
-    A time is kept there, so ``format`` plays no part in reading
-    a ``date`` or a ``datetime``.  Any other scalar is written
+    A time is kept there, a `date` parameter taking the start of
+    its day, so ``format`` plays no part in reading a ``date``
+    or a ``datetime``.  Any other scalar is written
     as text first, and in a `date` or `datetime` parameter
     that text is read by ``format``, as a member's is.
 

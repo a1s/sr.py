@@ -137,7 +137,7 @@ Parameter values may be Python values too. `Options.params` takes text,
 parsed as `--param` parses it, or the program's own values: a `date` for
 a `date` parameter, a `Decimal` for a `decimal` one, or a `dict` for an
 `object`. A value that is not text is read the way a declared member's is.
-A `date` or a `datetime` is kept as it is, without the parameter's `format`,
+A `date` or a `datetime` is read without the parameter's `format`,
 so the program needs no layout to supply a date:
 
 ```python

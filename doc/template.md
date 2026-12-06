@@ -696,8 +696,12 @@ from sr.api import Options
 Options(params={"due": date(2026, 1, 2), "min_amount": Decimal("10.00")})
 ```
 
-A `date` or a `datetime` is kept as the time it is, so `format` plays
-no part in reading it. A program then needs no layout to supply a date,
+A `datetime.date` or a `datetime.datetime` is read without `format`.
+It becomes a time, as it does in a record member: a `datetime.date`
+is the start of its day in UTC. A `date` parameter then takes the start
+of that time's day, in the time's own offset, so a `datetime` of
+2 January, 23:30 at +02:00 is 2 January, 00:00 at +02:00.
+A program then needs no layout to supply a date,
 and a template may write its `default` in a local layout without breaking
 a build that gives the parameter a `date`. Any other value is written
 as text first, as it is in a record member, so a number in a `date`
