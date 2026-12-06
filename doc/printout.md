@@ -484,7 +484,7 @@ of the keys only — which name each blob holds is still document order, as abov
 | Field | Meaning |
 |---|---|
 | `kind` | Always `"page"`. |
-| `number` | 1-based page number as printed. Not necessarily the line's ordinal — a subreport with `ownpageno` restarts numbering. |
+| `number` | 1-based page number as printed. Not necessarily the line's ordinal — a subreport with `ownpageno` restarts numbering. In a [joined printout](#joining-printouts) it is the line's ordinal, and no longer the number a part printed on the page. |
 | `width`, `height` | Optional. Present only when they differ from the header's `page` defaults. |
 | `leftMargin`, `rightMargin`, `topMargin`, `bottomMargin` | Optional, and independently so. Present only where they differ from the header's, which is why zero is written rather than omitted: a page flush to the paper edge under a header that insets is an override. |
 | `marks` | Array of [marks](#marks) in paint order. |
@@ -824,7 +824,7 @@ as a [page line](#page-lines) that overrides the header does.
 | `report`, `built`, `engine`, `page` | The first printout's. |
 | `strictFonts` | `true` only where every printout's is. |
 | `groupRuns`, `groupKeys` | Added up by group name. A key that two printouts both saw is counted by each, so a `groupRuns` value larger than its `groupKeys` value still means that some printout's input was not ordered by that group's key. |
-| `warnings` | Every printout's, one printout after another. A warning's `record` is still a record of its own printout. |
+| `warnings` | Every printout's, one printout after another, but for a `glyph` warning about a font and character that an earlier printout's warning is about already: a `glyph` warning is still [raised once](#header-line) per font and character, and the first one stands. A warning's `record` is still a record of its own printout, and its `node` a path in that printout's template. |
 | `fonts`, `data` | Joined by the rules below. |
 
 **The first printout keeps every name it has.** A later one keeps each name
@@ -834,7 +834,8 @@ The rest are renamed, and so is every field that names them.
 - A **font** that two printouts write the same, every field equal,
   is one entry. A font that has the name of another and differs from it
   is renamed. Two fonts of different names stay two entries,
-  however alike they resolve, as they do in one printout.
+  however alike they resolve, as they do in one printout,
+  unless renaming one of them gives it the other's name, as below.
 - A **data** entry is shared on its content, as in one printout.
   A later printout's entry whose content the joined printout holds
   takes that entry's name. An entry of other content keeps its name
@@ -852,6 +853,9 @@ a renamed entry steps around the later printout's own names too,
 so a name that collides with nothing is never renamed.
 For a font, the suffixed name may also be one the joined printout
 holds for the same entry, and then the two are one entry.
+That entry can be the later printout's own font of that name:
+where the first printout has `body` at 10 points and `body-2` at 12,
+and a later one has both at 12, the later one's two are one `body-2`.
 A later printout's names are taken in sorted order,
 its data entries before its fonts, since a font can name a data entry.
 

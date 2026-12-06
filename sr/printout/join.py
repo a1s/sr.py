@@ -50,8 +50,9 @@ def join(printouts: Iterable[Printout]) -> Printout:
 
     The pages follow one another and are numbered anew from 1.
     The header is the first printout's, but for what it counts or
-    collects: the warnings follow one another, the group counts
-    are added up by group name, and fonts are strict only where
+    collects: the warnings follow one another, but for a `glyph`
+    warning the document holds already, the group counts are
+    added up by group name, and fonts are strict only where
     every printout's are.  The printouts given are not changed.
 
     Args:
@@ -155,7 +156,9 @@ class Joined:
         holders: The name of the entry holding each content.
         outlines: Every name an outline entry carries.
         pages: The pages, numbered anew.
-        warnings: Every printout's warnings, in order.
+        warnings: Every printout's warnings, in order,
+            each `glyph` warning once.
+        glyphs: The message of every `glyph` warning held.
         group_runs: Per group name, how many times it opened.
         group_keys: Per group name, how many distinct keys it saw.
         strict_fonts: Whether every printout was built with strict fonts.
@@ -180,6 +183,7 @@ class Joined:
             self.outlines.update(outline_names(page.marks))
         self.pages: list[Page] = []
         self.warnings: list[BuildWarning] = []
+        self.glyphs: set[str] = set()
         self.group_runs: dict[str, int] = {}
         self.group_keys: dict[str, int] = {}
         self.strict_fonts = True
@@ -240,7 +244,9 @@ class Joined:
         doc/printout.md#fonts says, however alike they resolve.
         Two of one name that write the same entry, every field equal,
         are one entry, and a suffixed name may be one the document
-        holds already for the same entry.
+        holds already for the same entry.  That entry can be one
+        the printout has itself under that name, and then two
+        of its fonts are one entry, as two in a subreport can be.
 
         Args:
             part: The printout.
@@ -307,13 +313,30 @@ class Joined:
             paper = part.paper if page.paper is None else page.paper
             number = len(self.pages) + 1
             self.pages.append(Page(number, marks, self.own_paper(paper)))
-        if renames.fonts:
-            self.warnings.extend(renames.warning(one) for one in part.warnings)
-        else:
-            self.warnings.extend(part.warnings)
+        for warning in part.warnings:
+            self.warn(renames.warning(warning))
         added(self.group_runs, part.group_runs)
         added(self.group_keys, part.group_keys)
         self.strict_fonts = self.strict_fonts and part.strict_fonts
+
+    def warn(self, warning: BuildWarning) -> None:
+        """Add a warning, unless it is a `glyph` warning held already.
+
+        A `glyph` warning is raised once per font and character,
+        doc/printout.md#header-line says.  Two printouts that share
+        a font and both lack a character would raise it twice, so the
+        first printout's warning stands, with the record it carries.
+        Its message says the font and the character, and nothing else.
+
+        Args:
+            warning: The warning, naming its font by the new name.
+
+        """
+        if warning.kind == "glyph":
+            if warning.message in self.glyphs:
+                return
+            self.glyphs.add(warning.message)
+        self.warnings.append(warning)
 
     def own_paper(self, paper: Paper) -> Paper | None:
         """Return a page's geometry where it is not the document's own.

@@ -206,6 +206,7 @@ Path("report.pdf").write_bytes(render(join(parts)))
 The joined printout keeps the first printout's report metadata
 and build time, puts the warnings one after another,
 and adds up the group counts by group name.
+A glyph missing from a font that two printouts share is reported once.
 The printouts it was given are not changed.
 [doc/printout.md](https://github.com/a1s/sr.py/blob/main/doc/printout.md#joining-printouts)
 has the rules.

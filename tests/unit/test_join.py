@@ -305,6 +305,46 @@ def test_a_glyph_warning_names_its_font_by_the_new_name() -> None:
     )
 
 
+def test_a_glyph_warning_two_printouts_raise_is_kept_once() -> None:
+    one = replace(
+        document(text("a")),
+        warnings=(missing_glyph("body", "中", "report > layout", 1),),
+    )
+    joined = join([one, one])
+    assert joined.warnings == one.warnings
+
+
+def test_a_glyph_warning_of_a_font_renamed_onto_one_is_kept_once() -> None:
+    one = replace(
+        document(
+            text("a"),
+            text("b", "body-2", y=20),
+            fonts=(entry("body"), entry("body-2", size=12)),
+        ),
+        warnings=(missing_glyph("body-2", "中", "report > layout", 1),),
+    )
+    two = replace(
+        document(
+            text("c"),
+            text("d", "body-2", y=20),
+            fonts=(entry("body", size=12), entry("body-2", size=12)),
+        ),
+        warnings=(
+            missing_glyph("body", "中", "report > detail", 3),
+            missing_glyph("body", "丁", "report > detail", 4),
+            missing_glyph("body-2", "中", "report > detail", 5),
+        ),
+    )
+    joined = join([one, two])
+    assert joined.fonts == one.fonts
+    assert fonts_of(joined) == [["body", "body-2"], ["body-2", "body-2"]]
+    assert joined.warnings == (
+        missing_glyph("body-2", "中", "report > layout", 1),
+        missing_glyph("body-2", "丁", "report > detail", 4),
+    )
+    assert check(joined) == []
+
+
 # -- data -------------------------------------------------------------
 
 
@@ -439,6 +479,58 @@ def test_a_url_keeps_its_target_whatever_it_spells() -> None:
     two = document(outline("top"), link("top", text("up", y=40), kind="url"))
     joined = join([one, two])
     assert names_of(joined) == [["top", "top"], ["top-2", "top"]]
+
+
+# -- three printouts --------------------------------------------------
+
+
+def section(size: int, logo: bytes) -> Printout:
+    """Return a printout with a font, an image, and an outline entry."""
+    return document(
+        text("a"),
+        image("logo.png"),
+        outline("top"),
+        link("top", text("up", y=40)),
+        fonts=(entry("body", size=size),),
+        data={"logo.png": logo},
+    )
+
+
+def test_a_third_printout_steps_past_the_names_the_second_one_took() -> None:
+    third = b"third bytes"
+    joined = join([section(10, LOGO), section(12, SEAL), section(14, third)])
+    assert joined.fonts == (
+        entry("body"),
+        entry("body-2", size=12),
+        entry("body-3", size=14),
+    )
+    assert joined.data == {
+        "logo.png": LOGO,
+        "logo.png-2": SEAL,
+        "logo.png-3": third,
+    }
+    assert fonts_of(joined) == [
+        ["body", "body"],
+        ["body-2", "body-2"],
+        ["body-3", "body-3"],
+    ]
+    assert data_of(joined) == [["logo.png"], ["logo.png-2"], ["logo.png-3"]]
+    assert names_of(joined) == [
+        ["top", "top"],
+        ["top-2", "top-2"],
+        ["top-3", "top-3"],
+    ]
+    assert check(joined) == []
+
+
+def test_a_third_printout_shares_the_entries_the_second_one_renamed() -> None:
+    joined = join([section(10, LOGO), section(12, SEAL), section(12, SEAL)])
+    assert joined.fonts == (entry("body"), entry("body-2", size=12))
+    assert joined.data == {"logo.png": LOGO, "logo.png-2": SEAL}
+    assert fonts_of(joined)[2] == ["body-2", "body-2"]
+    assert data_of(joined)[2] == ["logo.png-2"]
+    assert names_of(joined)[2] == ["top-3", "top-3"]
+    assert check(joined) == []
 
 
 # -- printouts a build made -------------------------------------------
