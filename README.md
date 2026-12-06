@@ -191,6 +191,25 @@ Path("sakila.pdf").write_bytes(render(result.printout))
 Path("again.pdf").write_bytes(render(read(out)))
 ```
 
+A document printed from several templates is a printout from each,
+joined into one. `join` puts the pages one after another, and
+keeps the printouts' fonts, images, and outline entries apart
+where two of them use one name for different things:
+
+```python
+from sr.printout.join import join
+
+parts = [build(template, data).printout for template, data in sections]
+Path("report.pdf").write_bytes(render(join(parts)))
+```
+
+The joined printout keeps the first printout's report metadata
+and build time, puts the warnings one after another,
+and adds up the group counts by group name.
+The printouts it was given are not changed.
+[doc/printout.md](https://github.com/a1s/sr.py/blob/main/doc/printout.md#joining-printouts)
+has the rules.
+
 ## Running the examples
 
 ```bash

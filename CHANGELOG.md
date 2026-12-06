@@ -4,6 +4,7 @@
 
 - Accept a loaded template in `build` and `build_records`.
 - Allow to register known font file locations for template typefaces.
+- Implement joining printouts into one document.
 - Fix reporting disallowed band errors for inline subreports.
 
 ## [0.3.0] - 2026-11-29

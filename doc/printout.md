@@ -29,6 +29,7 @@ side of this one.
   - [`outline`](#outline)
   - [`xref`](#xref)
 - [Invariants](#invariants)
+- [Joining printouts](#joining-printouts)
 - [Example](#example)
 
 ## Encoding
@@ -801,6 +802,70 @@ whichever engine wrote it.
     and the first entry's is 1.
 11. Every `image` mark carries exactly one of `data` and `file`.
 12. Every `barcode` mark carries an `ink` colour.
+
+## Joining printouts
+
+A document printed from several templates is several printouts
+joined into one. Each printout is built on its own,
+and a library call, `sr.printout.join.join`, takes them in order
+and returns one printout. The joined printout is a printout like any other:
+it satisfies the [invariants](#invariants) where every part does,
+and a renderer draws it as one document.
+
+**The pages follow one another**, in the order the printouts are given,
+and are numbered anew from 1, whatever number a part gave them.
+A page whose geometry differs from the first printout's carries its own,
+as a [page line](#page-lines) that overrides the header does.
+
+**The header is the first printout's**, but for what it counts or collects:
+
+| Field | In the joined printout |
+|---|---|
+| `report`, `built`, `engine`, `page` | The first printout's. |
+| `strictFonts` | `true` only where every printout's is. |
+| `groupRuns`, `groupKeys` | Added up by group name. A key that two printouts both saw is counted by each, so a `groupRuns` value larger than its `groupKeys` value still means that some printout's input was not ordered by that group's key. |
+| `warnings` | Every printout's, one printout after another. A warning's `record` is still a record of its own printout. |
+| `fonts`, `data` | Joined by the rules below. |
+
+**The first printout keeps every name it has.** A later one keeps each name
+that the joined printout does not hold for something else.
+The rest are renamed, and so is every field that names them.
+
+- A **font** that two printouts write the same, every field equal,
+  is one entry. A font that has the name of another and differs from it
+  is renamed. Two fonts of different names stay two entries,
+  however alike they resolve, as they do in one printout.
+- A **data** entry is shared on its content, as in one printout.
+  A later printout's entry whose content the joined printout holds
+  takes that entry's name. An entry of other content keeps its name
+  where it is free, and is renamed where it is taken.
+  Text and base64 bytes are different content, whatever they spell.
+- An **outline entry's name** is never shared. An xref goes to the first
+  entry of its name in the document, so a later printout's name
+  that an earlier printout gives an entry already is renamed,
+  and the later printout's xrefs still go to its own entries.
+
+A renamed entry takes the first of `-2`, `-3` and so on after its name
+that neither the joined printout nor the later printout holds:
+`logo.png` becomes `logo.png-2`. Unlike a [subreport's font](#fonts),
+a renamed entry steps around the later printout's own names too,
+so a name that collides with nothing is never renamed.
+For a font, the suffixed name may also be one the joined printout
+holds for the same entry, and then the two are one entry.
+A later printout's names are taken in sorted order,
+its data entries before its fonts, since a font can name a data entry.
+
+The fields that name an entry are rewritten with it:
+
+| Entry | Named by |
+|---|---|
+| A font | A `text` mark's `font`, and the font a `glyph` warning names. |
+| A data entry | An `image` mark's `data`, and a font's `resolvedData`. |
+| An outline entry's name | An `outline` mark's `name`, and the `target` of an `xref` of type `outline`. |
+
+A mark inside an `xref` is rewritten as one on the page is.
+A `font` warning names the template's `font` node
+rather than an entry of the table, and is left as it is.
 
 ## Example
 
