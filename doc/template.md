@@ -568,7 +568,9 @@ Root node.
 | `basedir` | string | template's directory |
 
 `basedir` is the base for resolving relative paths in `image file=`,
-`font file=`, and `subreport template=`.
+`font file=`, and `subreport template=`.  None of those paths, nor
+`basedir` itself, may hold a NUL character, which no file system allows.
+One that does is an error when the template is read.
 
 Children: `accept*`, `parameter*`, `records?`, `variable*`, `font*`, `data*`,
 `layout` (exactly one).
@@ -1852,24 +1854,24 @@ a `font` node costs. A process may keep the faces it opened and
 hand one to a later build that asks for the same face, provided
 it is the face opening the file now would give.
 
-This engine keeps a face by the path its file was opened by,
-spelled as the template, the program, or the host spelled it,
-or by the name of its `data` node, and by its index in the file.
-The spelling is part of the key because the printout records it.
-Before handing out a face from a file, the engine compares the file's
-modification time, change time, size, and inode with what they were
-just before it was read, and opens the file to see that it still
-reads. A `data` blob is compared byte for byte. Any difference,
-and the file is read again. `font` nodes that name one face at
-different sizes share it, since the size is not part of the face.
-A face that will not open is not kept, and at most sixteen files are,
-the one used least recently going first.
+This engine keeps a face with the bytes it was built from,
+under the path its file was opened by, spelled as the template,
+the program, or the host spelled it, or under the name of its
+`data` node. The spelling is part of the key because the printout
+records it. A build still reads every font file it uses, and takes
+a kept face only where it read the same bytes from the same place.
+Reading a file costs a small part of what opening a face of it does,
+and it leaves no change unseen: a font rewritten in place with its
+times and size kept, which the [host table](#host-enumeration)
+check cannot see, reads as other bytes. `font` nodes that name
+one face at different sizes share it, since the size is not part
+of the face.
 
-That check sees what the check of the [host table](#host-enumeration)
-sees, and misses what it misses: a file whose contents change while
-those four numbers stay put. A library caller that makes such
-a change in a running process asks for the kept faces to be
-forgotten, with `sr.api.forget_opened_faces()`.
+What is kept is bounded: at most sixteen faces, from at most 64 MB
+of font files, the file used least recently going first. Only a face
+a build asked for is kept, not the other faces of its collection,
+and a face that will not open is not kept. A library caller
+releases the kept faces with `sr.api.forget_opened_faces()`.
 
 ### The family alias table
 
@@ -2074,9 +2076,7 @@ stays put:
   seconds on FAT, one on HFS+, and coarser on some network shares.
 
 A library caller that makes such a change in a running process asks for
-the kept table to be forgotten, with `sr.api.forget_host_catalog()`,
-and for the [faces](#font-resolution) earlier builds opened,
-with `sr.api.forget_opened_faces()`.
+the kept table to be forgotten, with `sr.api.forget_host_catalog()`.
 
 **Enumeration diagnostics are not report warnings.** They describe the machine,
 not the document, so they do not enter the [printout's warning
@@ -2132,12 +2132,11 @@ file that have one style, the first in the file is kept.
 **A file is refused when it is registered**, not when a build needs it.
 Registering reads the file and opens every face in it, and a file
 that will not read or a face that will not open is an error,
-with nothing of the file registered. A build takes the face
-registering opened while it is [kept](#font-resolution), and opens
-it again otherwise. If it will not open by then, that is an error
-too, rather than a reason to look further. The program named that
-file, as a template names a `file`, and setting the text in another
-face would print what neither of them asked for.
+with nothing of the file registered. A build opens the face again,
+and if it will not open by then, that is an error too, rather than
+a reason to look further. The program named that file, as a template
+names a `file`, and setting the text in another face would print
+what neither of them asked for.
 
 Registrations last for the life of the process, and a build reads
 the ones made before it began. `sr.api.forget_typefaces()` drops them.

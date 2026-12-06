@@ -162,11 +162,10 @@ for batch in batches:
     result = build_records(template, batch)
 ```
 
-A loaded template builds as it was loaded. Its images and `data` files
-are still read by each build, and its fonts are opened again where
-a file changed. `Options.accepted` and `Options.strict_names` are
-refused beside it, since its names were judged when it loaded:
-`sr.template.load` takes them as its own options, 
+A loaded template builds as it was loaded. Its fonts, images, and `data`
+files are still read by each build. `Options.accepted` and
+`Options.strict_names` are refused beside it, since its names were judged
+when it loaded: `sr.template.load` takes them as its own options,
 `sr.template.Options(accepted=..., strict=...)`. A `Report` alone,
 as `sr.template.read` returns it, is refused too, because it has lost the
 warnings its load raised, which a build carries into the printout header.
@@ -178,11 +177,11 @@ For the changes that check cannot see, listed under
 [host enumeration](https://github.com/a1s/sr.py/blob/main/doc/template.md#host-enumeration),
 `sr.api.forget_host_catalog()` drops the kept table.
 
-The font faces a build opens are kept the same way, whichever way
-the template names them, so a template built many times opens
-its fonts once. A later build takes a kept face while its file
-is unchanged, by the same check and with the same blind spots.
-`sr.api.forget_opened_faces()` drops the kept faces.
+The font faces a build opens are kept too, so a template built many times
+opens its fonts once. A build still reads each font file, and takes
+a kept face only for the bytes it was built from, so an edited font
+is opened again however it was edited. What is kept is bounded,
+and `sr.api.forget_opened_faces()` releases it.
 
 That check still walks the font directories on every build. A program
 that knows where its fonts are can register them instead, and a build

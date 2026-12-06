@@ -1,4 +1,4 @@
-"""The font files builds opened, kept for the builds after them.
+"""The faces builds opened, kept for the builds after them.
 
 Opening a face is most of what resolving a `font` node costs.
 :func:`sr.fonts.face.build` decodes the face's character map and
@@ -8,47 +8,49 @@ faces on every build.  A program printing many small jobs from one
 template paid that for every job, for faces that had not changed
 since the job before.
 
-So a file a build reads is kept for the life of the process, with the
-faces built from it, and a later build that asks for one of those faces
-takes the kept one.  A file is asked for by its path as the build spells
-it, and a ``data`` blob by the name of its node.  The spelling is the key
-rather than the file it names, because the printout records the path
-a face was opened by: a face kept under one spelling would record it
-for a build that used another, where Windows would call the two paths
-equal.  A face is then asked for by its index within the file.
+So the faces a build opens are kept for the life of the process,
+with the bytes they were built from, and a later build that reads
+the same bytes from the same place takes the kept face rather than
+building it again.  A face is a function of those bytes, of where
+they were read from, and of its index, so a kept face is the face
+building it again would give.
 
-A face is a function of the file's bytes and of where it was read from,
-and its one mutable part is a cache of the advances it has measured.
-Sharing one between builds, and between the `font` nodes of one build
-that name the same face at different sizes, therefore changes nothing
-a printout holds.  The size is applied when a face is measured with,
-and is not part of the face.
+**The bytes are still read by every build.**  A build reads each font
+file it uses, as it did before faces were kept, and looks the bytes up
+among the kept ones.  That is about half a millisecond for a 1 MB file,
+a fifteenth of what building one face of it costs, and it leaves nothing
+to miss.  A font rewritten in place with its times and size kept, which
+no comparison of what `stat` gives can see, reads as other bytes.
+A file that will not read is refused as it always was.  So the blind
+spots doc/template.md#host-enumeration lists for the host table are
+not this keeper's, and :func:`sr.fonts.hostenum.forget_host_catalog`
+still does all that it did.
 
-**A kept file is taken only while it is unchanged.**  Before handing one
-out, the file is looked at again with `stat`, and its modification time,
-change time, size, and inode compared with what `stat` said just before
-it was read, as :func:`sr.fonts.hostenum.stamp_file` compares the files
-the host offers.  Any difference, and the file is read again.  The file
-is also opened and closed unread.  Read access taken away on Windows
-moves none of those numbers, and a face whose file a fresh process
-could not read would otherwise go on resolving in this one.  A blob
-is compared by its bytes, since it has no stamp and two templates
-may hold different fonts under one name.
+Where a face was read from is part of the key, spelled exactly: a file
+by its path as the build spells it, and a ``data`` blob by its node's
+name.  The printout records the spelling, and Windows calls two paths
+equal that the printout would write differently.  Two templates holding
+different fonts under one ``data`` name are two keys, since the bytes
+are part of it too.
 
-What the stamp cannot see, it cannot see here either: a file whose
-contents change while every number `stat` gives stays put.
-doc/template.md lists those under host enumeration,
-and :func:`forget_opened_faces` drops every kept file for them.
+`font` nodes that name one face at different sizes share it.
+The size is applied when a face is measured with, and is not part
+of the face.  A face's one mutable part is a cache of its advances,
+which changes no measurement and holds only the characters the face maps.
+
+**What is kept is bounded.**  At most :data:`FACE_LIMIT` faces are kept,
+from at most :data:`BYTE_LIMIT` bytes of font files.  The file used least
+recently goes first, with its faces, and a file larger than the limit
+is not kept at all.  A parsed face holds more than its file's size:
+about 2.5 MB for Windows' Arial, a 1 MB file, and about 50 MB for
+one face of MingLiU's 35 MB collection.  Only a face a build asked
+for is kept.  Choosing a face of a collection by its style builds
+the faces before it, and of those only the style bits are kept.
 
 **A face that will not open is not kept**, and is opened again
 by the next build that asks for it.  Its refusal names the file as the
 working directory spells it, and a refusal kept from another directory
 would spell it differently from the one a fresh process gives.
-
-**At most :data:`LIMIT` files are kept**, and the one used least recently
-goes first.  A parsed face holds several times its file's size, about
-7 MB for Windows' Arial, and a process building templates it was handed
-may be asked for any face the machine has.
 
 """
 
@@ -61,55 +63,67 @@ from collections import OrderedDict
 from dataclasses import replace
 from pathlib import Path
 
+from sr.errors import FontError
 from sr.fonts.face import Face, Origin, build, read_bytes
 
 __all__ = [
-    "LIMIT",
+    "BYTE_LIMIT",
+    "FACE_LIMIT",
     "Opened",
     "forget_opened_faces",
     "kept_blob",
     "kept_file",
 ]
 
-# The most font files kept at once.  A family in four styles
-# is four files, so this holds four such templates' worth.
-LIMIT = 16
+# The most faces kept at once.  A family in four styles is four faces,
+# so this holds four such templates' worth.
+FACE_LIMIT = 16
 
-# What `stat` says of a file that may move when its contents do:
-# the modification time, the change time, the size, and the inode.
-Stamp = tuple[int, int, int, int]
+# The most bytes of font files kept at once.  Two of the largest
+# collections a stock Windows carries fit, at 35 MB and 20 MB.
+BYTE_LIMIT = 64 * 1024 * 1024
 
 # A kept file's key: whether it is a file or a blob, then its path
-# as the build spells it or its `data` node's name.
-Key = tuple[str, str]
+# as the build spells it or its `data` node's name, then its bytes.
+Key = tuple[str, str, bytes]
+
+# A face's style bits, as `bold` and `italic` declare them.
+Style = tuple[bool, bool]
 
 
 class Opened:
-    """A font file or blob as it was read, and the faces built from it.
+    """A font file or blob as it was read, and the faces taken from it.
 
     Attributes:
         data: The whole file.
         origin: Where it was read from, at index 0.
-        stamp: What `stat` said of the file just before it was read;
-            ``None`` for a blob.
-        faces: The faces built from it so far, by index.
+        faces: The faces a build asked for, by index.
+        styles: The style bits of each face looked at, by index,
+            or ``None`` for one that would not build.
+        shelf: What keeps it, told when a face is added;
+            ``None`` where nothing does.
 
     """
 
-    def __init__(self, data: bytes, origin: Origin, stamp: Stamp | None = None) -> None:
+    def __init__(
+        self,
+        data: bytes,
+        origin: Origin,
+        shelf: Shelf | None = None,
+    ) -> None:
         """Hold what was read, with no face built from it yet.
 
         Args:
             data: The whole file.
             origin: Where it was read from; its index is ignored.
-            stamp: What `stat` said of the file before it was read;
-                ``None`` for a blob.
+            shelf: What keeps it, if anything does.
 
         """
         self.data = data
         self.origin = replace(origin, index=0)
-        self.stamp = stamp
         self.faces: dict[int, Face] = {}
+        self.styles: dict[int, Style | None] = {}
+        self.shelf = shelf
 
     def face(self, index: int) -> Face:
         """Return the face at an index, building it the first time.
@@ -128,7 +142,33 @@ class Opened:
         if found is None:
             built = build(self.data, replace(self.origin, index=index))
             found = self.faces.setdefault(index, built)
+            if self.shelf is not None:
+                self.shelf.trim()
         return found
+
+    def style(self, index: int) -> Style | None:
+        """Return the style bits of the face at an index, without keeping it.
+
+        For choosing a face of a collection, which looks at each face
+        in turn.  Keeping every face looked at would keep faces
+        no build sets text in, so only the answer is kept, and ``None``
+        for a face that would not build.  Both are what the bytes say.
+
+        Args:
+            index: Which face.
+
+        """
+        kept = self.faces.get(index)
+        if kept is not None:
+            return kept.bold, kept.italic
+        if index not in self.styles:
+            try:
+                built = build(self.data, replace(self.origin, index=index))
+            except FontError:
+                self.styles[index] = None
+            else:
+                self.styles[index] = (built.bold, built.italic)
+        return self.styles[index]
 
 
 class Shelf:
@@ -136,97 +176,51 @@ class Shelf:
 
     Attributes:
         lock: Held while the kept files are looked at or changed.
-            Reading a file and building its faces happen outside it,
-            so that builds on two threads do not wait on each other's
-            fonts.
+            Building a face happens outside it, so that builds on
+            two threads do not wait on each other's fonts.  Reentrant,
+            because a file taken may be over the limits on its own.
         held: The kept files, the one used least recently first.
 
     """
 
     def __init__(self) -> None:
         """Keep nothing yet."""
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.held: OrderedDict[Key, Opened] = OrderedDict()
 
-    def file(self, path: Path) -> Opened:
-        """Return a font file as read, taking the kept one where it is unchanged.
+    def take(self, key: Key, origin: Origin) -> Opened:
+        """Return the file kept under a key, keeping it first if it is not.
 
         Args:
-            path: The file, spelled as the face it gives is to record it.
-
-        Raises:
-            UnreadableFont: The file could not be read.
-
-        """
-        key = ("file", str(path))
-        stamp = stamp_of(path)
-        held = self.taken(key)
-        if held is not None:
-            if stamp is not None and held.stamp == stamp and opens(path):
-                return held
-            self.dropped(key, held)
-        return self.kept(key, Opened(read_bytes(path), Origin(path=path), stamp))
-
-    def blob(self, name: str, data: bytes) -> Opened:
-        """Return a ``data`` blob as read, taking the kept one for the same bytes.
-
-        Args:
-            name: The ``data`` node's name, which the face records.
-            data: Its bytes.
-
-        """
-        key = ("data", name)
-        held = self.taken(key)
-        if held is not None and held.data == data:
-            return held
-        return self.kept(key, Opened(data, Origin(data=name)))
-
-    def taken(self, key: Key) -> Opened | None:
-        """Return the file kept under a key, as the one used last.
-
-        Args:
-            key: The file's key.
+            key: The file's key, which holds its bytes.
+            origin: Where it was read from, for the faces built from it.
 
         """
         with self.lock:
             held = self.held.get(key)
-            if held is not None:
+            if held is None:
+                held = self.held[key] = Opened(key[2], origin, self)
+            else:
                 self.held.move_to_end(key)
-            return held
+            self.trim()
+        return held
 
-    def dropped(self, key: Key, stale: Opened) -> None:
-        """Stop keeping a file that has changed since it was read.
-
-        Another build may have read it again meanwhile,
-        and what it kept is left as it is.
-
-        Args:
-            key: The file's key.
-            stale: What was kept, and is no longer what the file holds.
-
-        """
+    def trim(self) -> None:
+        """Drop the files used least recently until the limits hold."""
         with self.lock:
-            if self.held.get(key) is stale:
-                del self.held[key]
-
-    def kept(self, key: Key, opened: Opened) -> Opened:
-        """Keep a file just read, and return it.
-
-        Args:
-            key: The file's key.
-            opened: What was read.
-
-        """
-        with self.lock:
-            self.held[key] = opened
-            self.held.move_to_end(key)
-            while len(self.held) > LIMIT:
-                self.held.popitem(last=False)
-        return opened
+            faces = sum(len(one.faces) for one in self.held.values())
+            size = sum(len(one.data) for one in self.held.values())
+            while self.held and (faces > FACE_LIMIT or size > BYTE_LIMIT):
+                _, gone = self.held.popitem(last=False)
+                gone.shelf = None
+                faces -= len(gone.faces)
+                size -= len(gone.data)
 
     def forget(self) -> None:
-        """Drop every kept file, so that the next build reads each again."""
+        """Drop every kept file, so that the next build opens each again."""
         with self.lock:
+            for one in self.held.values():
+                one.shelf = None
             self.held.clear()
 
     def forked(self) -> None:
@@ -238,7 +232,7 @@ class Shelf:
         and are kept.
 
         """
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
 
 
 SHELF = Shelf()
@@ -249,7 +243,7 @@ if sys.platform != "win32":
 
 
 def kept_file(path: Path) -> Opened:
-    """Return a font file as read, reading it only where it changed.
+    """Return a font file as read, with the faces kept for its bytes.
 
     Args:
         path: The file, spelled as the faces it gives are to record it.
@@ -258,57 +252,27 @@ def kept_file(path: Path) -> Opened:
         UnreadableFont: The file could not be read.
 
     """
-    return SHELF.file(path)
+    data = read_bytes(path)
+    return SHELF.take(("file", str(path), data), Origin(path=path))
 
 
 def kept_blob(name: str, data: bytes) -> Opened:
-    """Return a ``data`` blob as read, keeping it for the same bytes.
+    """Return a ``data`` blob, with the faces kept for its bytes.
 
     Args:
         name: The ``data`` node's name, which the faces record.
         data: Its bytes.
 
     """
-    return SHELF.blob(name, data)
+    return SHELF.take(("data", name, data), Origin(data=name))
 
 
 def forget_opened_faces() -> None:
-    """Drop every kept face, so that the next build opens each again.
+    """Drop every kept face, and the memory it holds.
 
-    For a change to a font file that the comparison of its `stat`
-    numbers cannot see, which doc/template.md#host-enumeration lists.
+    Nothing a build resolves depends on it.  A kept face
+    is taken only for the bytes it was built from,
+    so the next build opens again what it would have taken.
 
     """
     SHELF.forget()
-
-
-def stamp_of(path: Path) -> Stamp | None:
-    """Return what `stat` says of a file that moves when its contents may.
-
-    Args:
-        path: The file.
-
-    Returns:
-        The modification time, change time, size, and inode, or ``None``
-        where the file will not `stat`, which no kept file matches.
-
-    """
-    try:
-        found = path.stat()
-    except (OSError, ValueError):
-        return None
-    return (found.st_mtime_ns, found.st_ctime_ns, found.st_size, found.st_ino)
-
-
-def opens(path: Path) -> bool:
-    """Report whether a file still opens for reading.
-
-    Args:
-        path: The file.
-
-    """
-    try:
-        os.close(os.open(path, os.O_RDONLY))
-    except OSError:
-        return False
-    return True

@@ -25,8 +25,7 @@ of doc/template.md#registered-typefaces is what follows from that:
   of a collection, which may hold several families.
 * **Registering reads the file**, and opens every face in it,
   so a file that will not serve is refused when the program names it
-  rather than by the first build that asks for it.  The faces are
-  kept, and a build takes them while the file is unchanged.
+  rather than by the first build that asks for it.
 * **A build reads the registrations made before it began**, and holds
   them for the whole tree of documents it builds, as it holds the host
   table: see :class:`sr.fonts.resolve.Resolver`.
@@ -43,9 +42,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from sr.errors import FontError
-from sr.fonts.face import Face, Origin, faces_in
+from sr.fonts.face import Face, Origin, build, faces_in, read_bytes
 from sr.fonts.hostenum import Key, relaxations
-from sr.fonts.kept import kept_file
 
 __all__ = [
     "Registry",
@@ -203,10 +201,6 @@ def register_typeface(typeface: str, path: Path | str) -> None:
 def faces_of(file: Path) -> list[Face]:
     """Return every face in a font file, each opened as a build opens it.
 
-    The faces are kept as a build's are, so a build that
-    asks for one later takes it without opening the file again:
-    see :mod:`sr.fonts.kept`.
-
     Args:
         file: The font file.
 
@@ -215,14 +209,18 @@ def faces_of(file: Path) -> list[Face]:
             or it is a collection that holds no faces.
 
     """
-    source = kept_file(file)
+    data = read_bytes(file)
+    origin = Origin(path=file)
     try:
-        count = faces_in(source.data)
+        count = faces_in(data)
     except FontError as refused:
-        raise FontError(f"{source.origin}: {refused}") from None
+        raise FontError(f"{origin}: {refused}") from None
     if count == 0:
-        raise FontError(f"{source.origin}: the font collection holds no faces")
-    return [source.face(index) for index in range(count)]
+        raise FontError(f"{origin}: the font collection holds no faces")
+    faces = []
+    for index in range(count):
+        faces.append(build(data, Origin(path=file, index=index)))
+    return faces
 
 
 def registered_typefaces() -> Registry:

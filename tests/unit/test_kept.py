@@ -2,15 +2,17 @@
 
 Each test counts the faces built, by a stub around the one call that
 builds them, and asks the question a program printing many jobs asks:
-what does the next build open?  The answer is nothing, unless the file
-changed, will not open, or was dropped.
+what does the next build open?  The answer is nothing, unless the bytes
+it read differ, the file will not read, or the face was dropped.
 
 """
 
 from __future__ import annotations
 
 import io
+import os
 import shutil
+import struct
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -18,7 +20,7 @@ import pytest
 
 from sr import api
 from sr.errors import FontError, NodePath
-from sr.fonts.face import Face, Origin, build, cannot_read, read_bytes
+from sr.fonts.face import Face, Origin, build, cannot_read
 from sr.fonts.hostenum import Catalog, Source, enumerate_faces
 from sr.fonts.kept import forget_opened_faces, kept_blob, kept_file
 from sr.fonts.registry import register_typeface
@@ -65,19 +67,6 @@ def built(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[Origin]]:
         return build(data, origin)
 
     monkeypatch.setattr("sr.fonts.kept.build", counted)
-    yield seen
-
-
-@pytest.fixture
-def reads(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[Path]]:
-    """Return the font files read, as they are read."""
-    seen: list[Path] = []
-
-    def counted(path: Path) -> bytes:
-        seen.append(path)
-        return read_bytes(path)
-
-    monkeypatch.setattr("sr.fonts.kept.read_bytes", counted)
     yield seen
 
 
@@ -128,6 +117,37 @@ def copied(source: Path, directory: Path, name: str | None = None) -> Path:
     return target
 
 
+def embolden_in_place(path: Path) -> None:
+    """Set a face's bold bit, keeping its size and its modification time.
+
+    The edit `stat` cannot see on Windows, which records no time
+    for a change to a file and calls the creation time its change time.
+    The bit is `OS/2.fsSelection`'s, which decides the face's weight.
+
+    Args:
+        path: A file holding one face, with an `OS/2` table.
+
+    """
+    before = path.stat()
+    data = bytearray(path.read_bytes())
+    for index in range(struct.unpack(">H", data[4:6])[0]):
+        record = 12 + index * 16
+        if bytes(data[record : record + 4]) == b"OS/2":
+            (table,) = struct.unpack(">I", data[record + 8 : record + 12])
+            (bits,) = struct.unpack(">H", data[table + 62 : table + 64])
+            struct.pack_into(">H", data, table + 62, bits | 1 << 5)
+            break
+    else:
+        raise AssertionError(f"{path} has no OS/2 table")
+    path.write_bytes(bytes(data))
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = path.stat()
+    assert (after.st_size, after.st_mtime_ns) == (
+        before.st_size,
+        before.st_mtime_ns,
+    )
+
+
 # -- builds -----------------------------------------------------------
 
 
@@ -138,7 +158,10 @@ def serialized(result: api.Result, directory: Path) -> str:
     return out.getvalue()
 
 
-def test_a_second_build_opens_no_face(tmp_path: Path, built: list[Origin]) -> None:
+def test_a_second_build_opens_no_face(
+    tmp_path: Path,
+    built: list[Origin],
+) -> None:
     # Three `font` nodes over one file are one face at three sizes,
     # so the first build opens it once and the second not at all.
     # Both print what a build in a fresh process prints.
@@ -196,34 +219,38 @@ def test_each_step_of_the_chain_opens_its_face_once(
     )
 
 
-def test_a_registered_face_is_opened_when_it_is_registered(
+def test_a_registered_face_is_opened_by_the_first_build_only(
     built: list[Origin],
 ) -> None:
+    # Registering opens every face of the file to check it, and keeps
+    # none of them: a collection may hold faces nobody registered.
+    # So the first build opens the face it asks for, and keeps that.
     register_typeface("Body", REGULAR)
-    assert built == [Origin(path=REGULAR)]
     for _ in range(2):
         found = Resolver(catalog=Catalog()).resolve(font(typeface="Body"))
         assert found.origin == Origin(path=REGULAR)
     assert built == [Origin(path=REGULAR)]
 
 
-def test_a_collection_opens_the_faces_it_compared_once(
-    collection: Path, built: list[Origin]
+def test_a_collection_keeps_only_the_face_chosen(
+    collection: Path,
+    built: list[Origin],
 ) -> None:
-    # Choosing the bold face of a collection builds every face up
-    # to it, to compare their style bits.  The next build compares
-    # the kept ones.
+    # Choosing the bold face of a collection builds every face up to it,
+    # to compare their style bits.  The bits are kept, and the faces
+    # are not, but for the one chosen.  The next build compares nothing.
     for _ in range(2):
         resolver = Resolver(basedir=collection.parent)
         found = resolver.resolve(font(file=collection.name, bold=True))
         assert found.origin.index == 1
-    assert [one.index for one in built] == [0, 1]
+    assert [one.index for one in built] == [0, 1, 1]
+    assert set(kept_file(collection).faces) == {1}
 
 
 # -- what makes a build open a face again ------------------------------
 
 
-def test_an_edited_font_file_is_read_again(
+def test_an_edited_font_file_is_opened_again(
     tmp_path: Path,
     built: list[Origin],
 ) -> None:
@@ -236,8 +263,44 @@ def test_an_edited_font_file_is_read_again(
     assert len(built) == 2
 
 
-def test_a_file_that_no_longer_opens_is_refused_as_before(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_an_edit_that_keeps_the_size_and_times_is_seen(tmp_path: Path) -> None:
+    # A `file=` font was read by every build before faces were kept,
+    # so no edit escaped it, and none escapes the bytes compared now.
+    path = copied(REGULAR, tmp_path)
+    asked = font(file=path.name)
+    assert not Resolver(basedir=tmp_path).resolve(asked).face.bold
+    embolden_in_place(path)
+    assert Resolver(basedir=tmp_path).resolve(asked).face.bold
+
+
+def test_forgetting_the_host_table_still_shows_such_an_edit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # doc/template.md#host-enumeration has a program that edits a host
+    # font past what `stat` shows forget the kept table.  No kept face
+    # outlives that: the bold face is opened from the file as it is now.
+    directory = tmp_path / "fonts"
+    directory.mkdir()
+    path = copied(REGULAR, directory)
+    monkeypatch.setattr(
+        "sr.fonts.resolve.host_sources",
+        lambda platform: (Source(directory=directory),),
+    )
+    assert not Resolver().resolve(font(typeface="Go")).face.bold
+    embolden_in_place(path)
+    api.forget_host_catalog()
+    found = Resolver().resolve(font(typeface="Go", bold=True))
+    assert (found.step, found.origin, found.face.bold) == (
+        "host",
+        Origin(path=path),
+        True,
+    )
+
+
+def test_a_file_that_will_not_read_is_refused_though_its_face_is_kept(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Read access taken away on Windows moves nothing `stat` gives.
     # A fresh process would refuse the file, and so does this one,
@@ -249,7 +312,6 @@ def test_a_file_that_no_longer_opens_is_refused_as_before(
     def guarded(target: Path) -> bytes:
         raise cannot_read(target, refused)
 
-    monkeypatch.setattr("sr.fonts.kept.opens", lambda target: False)
     monkeypatch.setattr("sr.fonts.kept.read_bytes", guarded)
     with pytest.raises(FontError, match="cannot read"):
         Resolver(basedir=tmp_path).resolve(font(file=path.name))
@@ -266,7 +328,9 @@ def test_a_file_gone_since_it_was_read_is_refused_as_before(
 
 
 def test_a_face_that_will_not_open_is_opened_again_by_the_next_build(
-    tmp_path: Path, unmapped_bytes: bytes, built: list[Origin]
+    tmp_path: Path,
+    unmapped_bytes: bytes,
+    built: list[Origin],
 ) -> None:
     (tmp_path / "Broken.ttf").write_bytes(unmapped_bytes)
     for _ in range(2):
@@ -310,6 +374,18 @@ def test_a_blob_with_other_bytes_under_the_same_name_is_opened(
     assert len(built) == 2
 
 
+def test_two_templates_holding_one_blob_name_keep_both_faces(
+    built: list[Origin],
+) -> None:
+    # Two templates that each embed a font as `face`, built in turn,
+    # as a program printing two kinds of job does.
+    for _ in range(2):
+        for path in (REGULAR, BOLD):
+            resolver = Resolver(blobs={"face": path.read_bytes()})
+            resolver.resolve(font(data="face"))
+    assert len(built) == 2
+
+
 def test_a_blob_and_a_file_of_one_spelling_are_kept_apart() -> None:
     data = REGULAR.read_bytes()
     assert kept_blob(str(REGULAR), data) is not kept_file(REGULAR)
@@ -331,17 +407,55 @@ def test_two_spellings_of_one_file_are_kept_apart(
     assert (near.origin.path, far.origin.path) == (relative, REGULAR)
 
 
-def test_the_file_used_least_recently_goes_first(
-    tmp_path: Path, reads: list[Path], monkeypatch: pytest.MonkeyPatch
+# -- the limits -------------------------------------------------------
+
+
+def copies(directory: Path, count: int) -> list[Path]:
+    """Return copies of Go Regular, each a file of its own.
+
+    Args:
+        directory: Where to put them.
+        count: How many.
+
+    """
+    names = (f"Copy{number}.ttf" for number in range(count))
+    return [copied(REGULAR, directory, name) for name in names]
+
+
+def test_past_the_face_limit_the_face_used_least_recently_goes(
+    tmp_path: Path,
+    built: list[Origin],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("sr.fonts.kept.LIMIT", 2)
-    first, second, third = (
-        copied(REGULAR, tmp_path, f"{name}.ttf")
-        for name in ("First", "Second", "Third")
-    )
+    monkeypatch.setattr("sr.fonts.kept.FACE_LIMIT", 2)
+    first, second, third = copies(tmp_path, 3)
     for path in (first, second, first, third):
-        kept_file(path)
-    assert reads == [first, second, third]
-    kept_file(first)
-    kept_file(second)
-    assert reads == [first, second, third, second]
+        kept_file(path).face(0)
+    assert [one.path for one in built] == [first, second, third]
+    kept_file(first).face(0)
+    kept_file(second).face(0)
+    assert [one.path for one in built] == [first, second, third, second]
+
+
+def test_past_the_byte_limit_the_file_used_least_recently_goes(
+    tmp_path: Path,
+    built: list[Origin],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    size = REGULAR.stat().st_size
+    monkeypatch.setattr("sr.fonts.kept.BYTE_LIMIT", size * 2)
+    first, second, third = copies(tmp_path, 3)
+    for path in (first, second, third, second, first):
+        kept_file(path).face(0)
+    assert [one.path for one in built] == [first, second, third, first]
+
+
+def test_a_file_larger_than_the_byte_limit_is_not_kept(
+    built: list[Origin],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    size = REGULAR.stat().st_size
+    monkeypatch.setattr("sr.fonts.kept.BYTE_LIMIT", size - 1)
+    for _ in range(2):
+        assert not kept_file(REGULAR).face(0).bold
+    assert len(built) == 2

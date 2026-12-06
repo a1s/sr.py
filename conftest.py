@@ -41,8 +41,8 @@ def nothing_kept() -> Iterator[None]:
 
     A test that patches something enumeration calls would otherwise be
     handed a table an earlier test built, and pass or fail by the order
-    the tests ran in.  A test that patches the reading of a font file
-    would be handed a face an earlier test read.
+    the tests ran in.  A test that counts the faces a build opens
+    would find some of them opened already by an earlier test.
 
     """
     forget_host_catalog()

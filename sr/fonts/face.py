@@ -634,7 +634,10 @@ class Face:
 
     Advances are cached per codepoint.  That cache is the whole of this
     class' mutable state, and it is here because wrapping walks the same
-    few dozen codepoints over every line of every band.
+    few dozen codepoints over every line of every band.  It holds only
+    the codepoints the face maps, because a face may be kept for the life
+    of the process (see :mod:`sr.fonts.kept`), and text may carry any
+    of a million codepoints the face does not have.
 
     Attributes:
         origin: Where the face was read from.
@@ -707,7 +710,9 @@ class Face:
         known = self.widths.get(codepoint)
         if known is not None:
             return known
-        glyph = self.glyph(codepoint) or self.notdef
+        glyph = self.glyph(codepoint)
+        if glyph is None:
+            return int(self.metrics[self.notdef][0])
         try:
             width = int(self.metrics[glyph][0])
         except KeyError:

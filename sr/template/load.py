@@ -425,7 +425,7 @@ class Loader:
         node.known_children(
             "accept", "parameter", "records", "variable", "font", "data", "layout"
         )
-        written = node.string("basedir")
+        written = node.filename("basedir")
         basedir = directory if written is None else (directory / written).resolve()
         layouts: dict[tuple[str, ...], Embedded] = {}
         found = node.child("layout")
@@ -562,7 +562,7 @@ class Loader:
         return Font(
             name=self.identity(node),
             typeface=node.string("typeface"),
-            file=node.string("file"),
+            file=node.filename("file"),
             data=node.string("data"),
             size=node.integer("size", default=0, required=True),
             bold=node.boolean("bold", default=False),
@@ -1259,7 +1259,7 @@ class Loader:
         node.known_children("style", "content")
         text = self.content(node)
         return Image(
-            file=node.string("file"),
+            file=node.filename("file"),
             data=node.string("data"),
             content=None if text is None else self.decode(node, text, "base64", None),
             has_content=bool(node.each("content")),
@@ -1383,7 +1383,7 @@ class Loader:
             "template", "embedded", "seq", "data", "when", "inline", "ownpageno"
         )
         node.known_children("arg")
-        template = node.string("template")
+        template = node.filename("template")
         embedded = node.string("embedded")
         file = None if template is None else (basedir / template).resolve()
         return Subreport(

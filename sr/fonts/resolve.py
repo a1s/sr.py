@@ -30,9 +30,10 @@ is registered skips it, because no lookup reaches the host.
 
 **Faces outlive the build as well.**  Every face the chain opens,
 from a ``file``, a ``data`` blob, a registered file, the host,
-or as the substitute, is taken from :mod:`sr.fonts.kept`, which reads
-a file again only where it changed since an earlier build read it.
-`font` nodes that name one face at different sizes share it.
+or as the substitute, is taken from :mod:`sr.fonts.kept`.
+A build still reads each file, and builds a face only from bytes
+no earlier build in the process built it from.  `font` nodes
+that name one face at different sizes share it.
 
 Three things come out of a resolution besides the face: which step
 produced it, what the printout should record, and any warnings.
@@ -382,7 +383,8 @@ class Resolver:
         refusal names it.
 
         Args:
-            source: The file or blob, as read.
+            source: The file or blob, as read.  The faces looked at
+                are built, and only their style bits are kept.
             font: The node, for the style it declares.
 
         """
@@ -393,11 +395,7 @@ class Resolver:
         except FontError:
             return 0
         for index in range(count):
-            try:
-                face = source.face(index)
-            except FontError:
-                continue
-            if face.bold == font.bold and face.italic == font.italic:
+            if source.style(index) == (font.bold, font.italic):
                 return index
         return 0
 
@@ -709,10 +707,6 @@ def regular(source: Opened) -> int:
     if count == 1:
         return 0
     for index in range(count):
-        try:
-            face = source.face(index)
-        except FontError:
-            continue
-        if not face.bold and not face.italic:
+        if source.style(index) == (False, False):
             return index
     return 0

@@ -8,6 +8,7 @@
 - Reuse the font faces earlier builds in the process opened.
 - Accept parameter values as Python values in `Options.params`.
 - Fix reporting disallowed band errors for inline subreports.
+- Fix crashing on a NUL character in a template path.
 
 ## [0.3.0] - 2026-11-29
 

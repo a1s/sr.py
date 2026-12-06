@@ -691,3 +691,23 @@ def test_a_load_that_found_errors_does_not_build(tmp_path: Path) -> None:
     with pytest.raises(TemplateError) as refused:
         build(loaded, rows(tmp_path))
     assert refused.value.diagnostics == loaded.errors
+
+
+def test_a_nul_in_a_font_file_is_a_template_error(tmp_path: Path) -> None:
+    """It was a bare ValueError from the build, naming no node.
+
+    KDL spells a NUL as a backslash, then ``u{0}``.
+
+    """
+    path = tmp_path / "api.kdl"
+    face = REGULAR + chr(92) + "u{0}"
+    text = BODY.replace("FACE", face).replace("PARAMETERS", "")
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(TemplateError) as refused:
+        build(path, rows(tmp_path))
+    first = refused.value.diagnostics[0]
+    assert first.message == "a path cannot hold a NUL character"
+    assert (str(first.location.path), first.location.prop) == (
+        'report > font "body"',
+        "file",
+    )
