@@ -1,6 +1,6 @@
 """The printout: the document a renderer consumes.
 
-Five modules, layered downward and importing in that order:
+Six modules, layered downward and importing in that order:
 
 =============  ============================================================
 ``model``      the header, the pages, and the marks on them
@@ -8,6 +8,7 @@ Five modules, layered downward and importing in that order:
 ``verify``     the twelve invariants every printout satisfies
 ``inspect``    a printout read back and dumped as text
 ``read``       a printout read back into the model, for the renderer
+``join``       printouts joined into one document, page after page
 =============  ============================================================
 
 doc/printout.md calls the in-memory structure the primary artifact:
