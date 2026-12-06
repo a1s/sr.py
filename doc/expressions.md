@@ -72,8 +72,9 @@ Resolution order, first match wins:
    and the rest.
 2. [Modules and builtins](#modules-and-builtins) — `math`, `time`, `format`, …
 3. `parameter` names. A parameter's value has the type its
-   [declaration](template.md#parameter) gives, whether it came
-   from the caller as text, from `default`, or from `defaultexpr`.
+   [declaration](template.md#parameter) gives, whether the caller
+   gave it as text or as a Python value, or it came from `default`
+   or `defaultexpr`.
 4. `variable` names.
 5. Declared fields of the current data record.
 

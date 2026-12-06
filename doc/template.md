@@ -619,7 +619,7 @@ parameter "due"          type="date" format="02.01.2006" default="31.12.2005"
 | `type` | `string` `int` `decimal` `float` `bool` `datetime` `date` `object` `list` | `string` |
 | `default` | text, parsed per `type` | — |
 | `defaultexpr` | expression | — |
-| `format` | string, for parsing `datetime` / `date` | RFC 3339 |
+| `format` | string, for parsing `datetime` / `date` text | RFC 3339 |
 | `prompt` | boolean | `#false` |
 
 `type` gives the parameter's value type. Inside expressions the value has
@@ -640,8 +640,9 @@ the engine ignores it.
 
 #### Parameter values as text
 
-A parameter value arriving as text — from `--param NAME=VALUE`, or from
-`default` — is parsed according to `type`:
+A parameter value arriving as text is parsed according to `type`,
+whether it comes from `--param NAME=VALUE`, from `default`,
+or as a `str` from [the library](#parameter-values-from-the-library):
 
 | `type` | Accepted text |
 |---|---|
@@ -672,6 +673,47 @@ the offending text.
 
 A `defaultexpr` result, and a subreport [`arg`](#arg) value, must match the
 declared `type`; a mismatch is an error naming the parameter.
+
+#### Parameter values from the library
+
+A program that builds through `sr.api` gives the values in `Options.params`,
+by name. A `str` there is text, and is parsed as a `--param` value is,
+by `format` where the parameter has one. Any other value is the program's own,
+and is read by the declared `type` as the value of a declared
+[record member](#records-from-the-library) is. The Python types in that
+section's table become the same values here, and the same coercion follows.
+So a `date` parameter takes a `datetime.date` or a `datetime.datetime`,
+a `decimal` parameter a `decimal.Decimal`, an `object` parameter a mapping
+or another object with fields, and a `list` parameter a list or a tuple,
+and no text is written for any of them:
+
+```python
+from datetime import date
+from decimal import Decimal
+
+from sr.api import Options
+
+Options(params={"due": date(2026, 1, 2), "min_amount": Decimal("10.00")})
+```
+
+A `datetime.date` or a `datetime.datetime` is read without `format`.
+It becomes a time, as it does in a record member: a `datetime.date`
+is the start of its day in UTC. A `date` parameter then takes the start
+of that time's day, in the time's own offset, so a `datetime` of
+2 January, 23:30 at +02:00 is 2 January, 00:00 at +02:00.
+A program then needs no layout to supply a date,
+and a template may write its `default` in a local layout without breaking
+a build that gives the parameter a `date`. Any other value is written
+as text first, as it is in a record member, so a number in a `date`
+or `datetime` parameter is read by `format`: with `format="20060102"`,
+`20260102` is 2 January 2026, and with no `format` it is an error.
+
+No parameter is `None`, and neither is an `enum.Enum` member whose value
+is `None`. A record member may be `nullable`, but a parameter cannot,
+and leaving the name out is how a caller takes the default. No parameter
+is a `datetime.timedelta` either, since no parameter type is a duration.
+A value that will not read as the declared type is an error naming
+the parameter, as text that does not parse is.
 
 ### `records`
 

@@ -10,10 +10,15 @@ and the layout settles a subreport's when it runs.
 A parameter's value comes from one of three places, in this order:
 something supplied for it, its ``default``, its ``defaultexpr``.
 What is supplied differs.  A report's values arrive from ``--param``
-as text and are parsed per the declared ``type``; a subreport's arrive
-from its `arg` nodes as values, and are checked against the ``type``
-rather than parsed for it, per doc/template.md#arg.  A ``defaultexpr``
-is checked the same way, since it too produces a value rather than text.
+as text and are parsed per the declared ``type``.  A library caller's
+arrive in ``Options.params``, where text is parsed the same way,
+and any other value is the program's own, read by the ``type``
+as a record member's value is, per
+doc/template.md#parameter-values-from-the-library.
+A subreport's arrive from its `arg` nodes as values, and are checked
+against the ``type`` rather than read by it, per doc/template.md#arg.
+A ``defaultexpr`` is checked the same way, since it too produces
+a value rather than text.
 
 """
 
@@ -22,6 +27,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from sr.data import host_value, typed
 from sr.errors import (
     BadValue,
     BuildError,
@@ -31,9 +37,17 @@ from sr.errors import (
     ParameterError,
     UnknownParameter,
 )
-from sr.expr import Decimal, FrozenList, Record, Time, evaluate, type_name
+from sr.expr import (
+    Decimal,
+    Duration,
+    FrozenList,
+    Record,
+    Time,
+    evaluate,
+    type_name,
+)
 from sr.fonts.resolve import Resolution, Resolver
-from sr.template.model import Blob, Parameter, Report, parse_text
+from sr.template.model import Blob, Member, Parameter, Report, parse_text
 
 __all__ = [
     "as_bytes",
@@ -81,30 +95,32 @@ def is_of_type(kind: str, value: Any) -> bool:
 
 
 def parameter_values(
-    report: Report, params: dict[str, str], built: Time | None = None
+    report: Report, params: Mapping[str, Any], built: Time | None = None
 ) -> dict[str, Any]:
     """Return every parameter's value, refusing one that has none.
 
-    A ``--param`` wins over a ``default``, and a ``default`` over
+    A supplied value wins over a ``default``, and a ``default`` over
     a ``defaultexpr``.  A parameter with none of the three is an
     error naming it: the report would otherwise be built over a value
     nothing supplied, and nothing in the document would say so.
 
     Args:
         report: The template.
-        params: The ``--param`` values, by name.
+        params: The supplied values, by name: text, as ``--param``
+            gives it, or a value of the caller's own.
         built: The run's ``BUILD_TIME``.
 
     Raises:
         UnknownParameter: A name is not declared.
-        ParameterError: A value given as text will not parse.
+        ParameterError: A supplied value will not read
+            as the declared type.
         BuildError: A value is missing,
             a ``defaultexpr`` will not evaluate,
             or its value is not of the declared type.
 
     """
     declared = declared_parameters(report, params)
-    supplied = {name: parsing(declared[name], text) for name, text in params.items()}
+    supplied = {name: supplying(declared[name], one) for name, one in params.items()}
     return settle_parameters(
         report.parameters, supplied, built, Location(file=report.file)
     )
@@ -138,26 +154,77 @@ def declared_parameters(
     return declared
 
 
-def parsing(parameter: Parameter, text: str) -> Callable[[], Any]:
-    """Return what parses a parameter value given as text, when it is called.
+def supplying(parameter: Parameter, given: Any) -> Callable[[], Any]:
+    """Return what reads a value supplied for a parameter, when it is called.
+
+    Text is parsed per the declared type and its ``format``,
+    whether a command line gave it or a program did.
+    Any other value is a program's own, typed already,
+    and is read the way :func:`sr.api.build_records` reads
+    a declared record member's value: converted by
+    :func:`sr.data.host_value`, then coerced by :func:`sr.data.typed`.
+    A time is kept there, a `date` parameter taking the start of
+    its day, so ``format`` plays no part in reading a ``date``
+    or a ``datetime``.  Any other scalar is written
+    as text first, and in a `date` or `datetime` parameter
+    that text is read by ``format``, as a member's is.
+
+    ``None`` is refused, and so is an ``Enum`` member whose value
+    is ``None``.  A record member declared `nullable` holds it,
+    but no parameter can, and leaving the name out is how a caller
+    asks for the default.  A duration is refused too, since
+    no parameter type is one.
 
     Args:
         parameter: The declaration.
-        text: The value as the caller spelled it,
-            on a command line or in ``Options.params``.
+        given: The value: text, as a command line or ``Options.params``
+            spelled it, or a value of the program's own.
 
     Raises:
-        ParameterError: When called, if the text will not parse.
+        ParameterError: When called, if the value will not read
+            as the declared type.
 
     """
+    # What a record member of the same type would be.
+    member = Member(
+        name=parameter.name,
+        kind=parameter.kind,
+        nullable=False,
+        format=parameter.format,
+        path=parameter.path,
+    )
 
-    def parsed() -> Any:
+    def supplied() -> Any:
         try:
-            return parse_text(parameter.kind, text, parameter.format)
+            if isinstance(given, str):
+                return parse_text(parameter.kind, given, parameter.format)
+            value = host_value(given)
+            if value is None:
+                raise BadValue(absent(parameter))
+            if isinstance(value, Duration):
+                raise BadValue("no parameter type holds a duration")
+            return typed(value, member)
         except BadValue as refused:
-            raise ParameterError(parameter.name, str(refused)) from None
+            # A cause is the program's own exception, raised while
+            # its object's fields were read, and worth keeping.
+            raise ParameterError(
+                parameter.name,
+                str(refused),
+            ) from refused.__cause__
 
-    return parsed
+    return supplied
+
+
+def absent(parameter: Parameter) -> str:
+    """Return why ``None`` is refused for a parameter, and what to do instead.
+
+    Args:
+        parameter: The declaration.
+
+    """
+    if parameter.required:
+        return "a parameter is never None, and this one has no default"
+    return "a parameter is never None; leave the name out to take the default"
 
 
 def settle_parameters(
