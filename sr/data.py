@@ -112,6 +112,11 @@ SCALARS = (bool, int, float, Decimal, Time, Duration)
 # on recursion.
 DEEPEST = 100
 
+# The records and lists that values rows hold directly became,
+# by the identity of each value: the value, kept so that no other
+# takes its identity while it is a key, and what it became.
+Shared = dict[int, tuple[Any, Any]]
+
 
 def read_records(
     source: Path | str | TextIO, declared: Records | None, name: str | None = None
@@ -326,6 +331,13 @@ def records_given(
     as a subreport's element is: the host computed it,
     and no JSON spelled it.
 
+    Where the rows are a list or a tuple, an object or a list that
+    several of them hold directly, such as one heading every row
+    refers to, is converted once for all of them rather than once
+    for each, by :func:`given_value`.  Rows an iterator gives are
+    each converted as they arrive, since the program may change
+    an object between them, as it does a buffer it refills.
+
     Args:
         rows: The records, in order: any iterable, read once.
         declared: The template's `records` node, where it has one.
@@ -353,6 +365,8 @@ def records_given(
     except TypeError:
         raise refused from None
     members = {} if declared is None else {one.name: one for one in declared.members}
+    # Rows a list or a tuple holds all exist before the first is read.
+    shared: Shared | None = {} if isinstance(rows, list | tuple) else None
     found = []
     for index, row in enumerate(given):
         try:
@@ -367,7 +381,7 @@ def records_given(
                 f"want a mapping or an object, got {got}",
                 Location(file=where, record=index),
             )
-        found.append(record_given(fields, members, index, where))
+        found.append(record_given(fields, members, index, where, shared))
     return tuple(found)
 
 
@@ -376,6 +390,7 @@ def record_given(
     members: Mapping[str, Member],
     index: int,
     where: str | None,
+    shared: Shared | None,
 ) -> Record:
     """Return one record of a host's, its declared members coerced.
 
@@ -387,6 +402,8 @@ def record_given(
         members: What the template declares, by name.
         index: Which record this is, from zero.
         where: What to call the rows in a diagnostic.
+        shared: What the rows before this one hold directly became,
+            which this one reads and adds to, where they may share it.
 
     Raises:
         BuildError: A name is not a string, or a value has no counterpart
@@ -404,7 +421,7 @@ def record_given(
             ) from None
         member = members.get(name)
         try:
-            held = host_value(value)
+            held = given_value(value, shared)
             found[name] = held if member is None else typed(held, member)
         except BadValue as refusal:
             raise BuildError(
@@ -416,6 +433,39 @@ def record_given(
                 ),
             ) from refusal.__cause__
     return Record(found)
+
+
+def given_value(value: Any, shared: Shared | None) -> Any:
+    """Return a value a row holds directly as this engine holds it.
+
+    A record or a list made earlier of the same value is what it is,
+    and is shared: it is frozen, and a row's value has no container
+    around it, so it is made in the same place each time and the same
+    loop and depth checks hold for it.  Coercing it by a declared member
+    stays per row, and keeps a record in an `object` member and a list
+    in a `list` member as they are.
+
+    Args:
+        value: What the row holds.
+        shared: What values rows held before became, which this one
+            reads and adds to; ``None`` where nothing is shared.
+
+    Raises:
+        BadValue: As :func:`host_value` refuses the value.
+
+    """
+    if shared is None:
+        return host_value(value)
+    key = id(value)
+    earlier = shared.get(key)
+    if earlier is not None:
+        return earlier[1]
+    made = host_value(value)
+    # By exact type: a record is a mapping, which `isinstance` checks
+    # slowly enough to cost a build of many rows a few per cent.
+    if type(made) in (Record, FrozenList):
+        shared[key] = (value, made)
+    return made
 
 
 def fields_of(row: Any) -> dict[Any, Any] | None:
