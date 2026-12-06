@@ -766,7 +766,18 @@ def test_groups_of_one_name_are_counted_together(tmp_path: Path) -> None:
 
 def resolution(name: str, face: str, size: int) -> Any:
     """Return what resolving a font of a file at a size produces."""
-    font = Font(name, None, face, None, size, False, False, False, NodePath())
+    font = Font(
+        name=name,
+        typeface=None,
+        file=face,
+        data=None,
+        has_file=True,
+        size=size,
+        bold=False,
+        italic=False,
+        underline=False,
+        path=NodePath(),
+    )
     return Resolver(strict=True).resolve(font)
 
 

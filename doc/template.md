@@ -568,7 +568,9 @@ Root node.
 | `basedir` | string | template's directory |
 
 `basedir` is the base for resolving relative paths in `image file=`,
-`font file=`, and `subreport template=`.
+`font file=`, and `subreport template=`.  None of those paths, nor
+`basedir` itself, may hold a NUL character, which no file system allows.
+One that does is an error when the template is read.
 
 Children: `accept*`, `parameter*`, `records?`, `variable*`, `font*`, `data*`,
 `layout` (exactly one).
@@ -1845,6 +1847,32 @@ the chain produced them — see [printout.md](printout.md#fonts). A font the tem
 named with `file=` is recorded relative to the printout, so it travels with it;
 one the engine found on the host is recorded as it was opened. Under strict mode
 only the first case can arise.
+
+**Opened faces may be kept between builds.** Opening a face decodes
+its character map and advances, which is most of what resolving
+a `font` node costs. A process may keep the faces it opened and
+hand one to a later build that asks for the same face, provided
+it is the face opening the file now would give.
+
+This engine keeps a face with the bytes it was built from,
+under the path its file was opened by, spelled as the template,
+the program, or the host spelled it, or under the name of its
+`data` node. The spelling is part of the key because the printout
+records it. A build still reads every font file it uses, and takes
+a kept face only where it read the same bytes from the same place.
+Reading a file costs a small part of what opening a face of it does,
+and it leaves no change unseen: a font rewritten in place with its
+times and size kept, which the [host table](#host-enumeration)
+check cannot see, reads as other bytes. `font` nodes that name
+one face at different sizes share it, since the size is not part
+of the face.
+
+What is kept is bounded: at most sixteen faces, from at most 64 MB
+of font files, the file used least recently going first. A font file
+larger than 64 MB is not kept, and the files kept before it stay.
+Only a face a build asked for is kept, not the other faces of its
+collection, and a face that will not open is not kept. A library caller
+releases the kept faces with `sr.api.forget_opened_faces()`.
 
 ### The family alias table
 

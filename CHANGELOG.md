@@ -5,8 +5,10 @@
 - Accept a loaded template in `build` and `build_records`.
 - Allow to register known font file locations for template typefaces.
 - Implement joining printouts into one document.
+- Reuse the font faces earlier builds in the process opened.
 - Accept parameter values as Python values in `Options.params`.
 - Fix reporting disallowed band errors for inline subreports.
+- Fix crashing on a NUL character in a template path.
 
 ## [0.3.0] - 2026-11-29
 

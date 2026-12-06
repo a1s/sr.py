@@ -98,6 +98,15 @@ def test_an_advance_is_cached_and_the_cache_does_not_change_the_answer() -> None
     assert len(face.widths) == 1
 
 
+def test_the_cache_holds_only_characters_the_face_maps() -> None:
+    # A face may be kept for the life of the process, and text may carry
+    # any codepoint at all, so one the face lacks is measured each time.
+    face = open_face(REGULAR)
+    for codepoint in (0x09, 0x4E2D, 0x10FFFF):
+        assert face.advance(codepoint) == NOTDEF
+    assert face.widths == {}
+
+
 # -- the monospace check ----------------------------------------------
 
 

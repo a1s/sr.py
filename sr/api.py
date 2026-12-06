@@ -43,6 +43,12 @@ while the font files are unchanged.  :func:`forget_host_catalog` is
 re-exported here for the changes that check cannot see, which
 doc/template.md#host-enumeration lists.
 
+The faces a build opens are kept too, whichever step of the chain
+found them, so a template built many times opens its fonts once.
+A build still reads each font file, and takes a kept face only
+for the bytes it was built from, which leaves no change to a font
+unseen.  :func:`forget_opened_faces` releases the memory they hold.
+
 That check is still a walk of the font directories on every build.
 A program that knows its fonts' files registers them instead,
 with :func:`register_typeface`, and a build then finds a registered
@@ -66,6 +72,7 @@ from sr.expr import Record, Time
 from sr.expr.builtins import parse_time
 from sr.expr.golayout import RFC3339
 from sr.fonts.hostenum import forget_host_catalog
+from sr.fonts.kept import forget_opened_faces
 from sr.fonts.registry import forget_typefaces, register_typeface
 from sr.layout.loop import Build, Builder
 from sr.printout.model import Printout
@@ -82,6 +89,7 @@ __all__ = [
     "build_records",
     "build_time_of",
     "forget_host_catalog",
+    "forget_opened_faces",
     "forget_typefaces",
     "register_typeface",
 ]

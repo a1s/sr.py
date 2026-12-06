@@ -177,6 +177,12 @@ For the changes that check cannot see, listed under
 [host enumeration](https://github.com/a1s/sr.py/blob/main/doc/template.md#host-enumeration),
 `sr.api.forget_host_catalog()` drops the kept table.
 
+The font faces a build opens are kept too, so a template built many times
+opens its fonts once. A build still reads each font file, and takes
+a kept face only for the bytes it was built from, so an edited font
+is opened again however it was edited. What is kept is bounded,
+and `sr.api.forget_opened_faces()` releases it.
+
 That check still walks the font directories on every build. A program
 that knows where its fonts are can register them instead, and a build
 then finds a registered typeface without looking at the host at all:

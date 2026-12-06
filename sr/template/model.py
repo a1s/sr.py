@@ -440,6 +440,10 @@ class Font:
         typeface: The family to resolve, where resolution is by family.
         file: A path to a face, relative to the report's ``basedir``.
         data: The name of a ``data`` node holding a face.
+        has_file: Whether ``file=`` was written at all, which is
+            what "exactly one of typeface, file or data" is asked of,
+            as ``has_content`` is on :class:`Blob`.  A path refused
+            for a NUL was written and is already reported.
         size: Points.
         bold: The declared weight, which also selects within a collection.
         italic: The declared slant, likewise.
@@ -452,6 +456,7 @@ class Font:
     typeface: str | None
     file: str | None
     data: str | None
+    has_file: bool
     size: int
     bold: bool
     italic: bool
@@ -657,6 +662,9 @@ class Image(Element):
         has_content: Whether a ``content`` child was written at all,
             which is what "exactly one source" is asked of, as on
             :class:`Blob`.
+        has_file: Whether ``file=`` was written at all,
+            likewise, and what ``embed=#false`` is asked of.
+            A path refused for a NUL was written and is already reported.
         scale: One of :data:`IMAGE_SCALES`.
         proportional: Whether ``fill`` preserves the aspect ratio.
         embed: Whether the bytes travel in the printout.
@@ -667,6 +675,7 @@ class Image(Element):
     data: str | None
     content: bytes | None
     has_content: bool
+    has_file: bool
     scale: str
     proportional: bool
     embed: bool
@@ -761,6 +770,9 @@ class Subreport:
 
     Attributes:
         template: The path as the template wrote it.
+        has_template: Whether ``template=`` was written at all,
+            which is what "exactly one of template or embedded"
+            is asked of, as ``has_file`` is on :class:`Font`.
         file: That path resolved against the host's ``basedir``.
         report: The loaded document, where ``template=`` named one.
         embedded: The name of an ``embedded`` layout.
@@ -779,6 +791,7 @@ class Subreport:
     """
 
     template: str | None
+    has_template: bool
     file: Path | None
     report: Report | None
     embedded: str | None

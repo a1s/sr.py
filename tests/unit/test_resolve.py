@@ -30,6 +30,7 @@ from sr.errors import FontError, NodePath
 from sr.fonts import face as face_module
 from sr.fonts.face import Face, Origin, build
 from sr.fonts.hostenum import Catalog, Source, enumerate_faces
+from sr.fonts.kept import Opened
 from sr.fonts.resolve import ALIASES, STEPS, Resolver, aliases_for, regular, tidy
 from sr.template.model import Font
 
@@ -66,6 +67,7 @@ def font(
         typeface=typeface,
         file=file,
         data=data,
+        has_file=file is not None,
         size=size,
         bold=bold,
         italic=italic,
@@ -182,7 +184,7 @@ def test_the_unstyled_face_of_a_collection_passes_over_a_damaged_one(
     holder.save(buffer)
     path = tmp_path / "BoldFirst.ttc"
     path.write_bytes(damage(buffer.getvalue(), 0))
-    assert regular(path.read_bytes(), Origin(path=path)) == 1
+    assert regular(Opened(path.read_bytes(), Origin(path=path))) == 1
 
 
 def test_every_face_read_here_is_named_by_its_file(
@@ -200,8 +202,8 @@ def test_every_face_read_here_is_named_by_its_file(
         seen.append(origin)
         return build(data, origin)
 
-    monkeypatch.setattr("sr.fonts.resolve.build", watched)
-    regular(collection_bytes, Origin(path=path))
+    monkeypatch.setattr("sr.fonts.kept.build", watched)
+    regular(Opened(collection_bytes, Origin(path=path)))
     assert seen
     assert [one.path for one in seen] == [path] * len(seen)
 
@@ -446,7 +448,7 @@ def test_a_file_that_would_not_read_is_not_remembered(
             raise face_module.cannot_read(path, refused)
         return read(path)
 
-    monkeypatch.setattr(face_module, "read_bytes", guarded)
+    monkeypatch.setattr("sr.fonts.kept.read_bytes", guarded)
     first = Resolver()
     assert not first.resolve(font(typeface="Go", bold=True)).face.bold
     assert first.resolve(font(typeface="Other")).step == "substitute"

@@ -68,6 +68,9 @@ DOCUMENT = "<document>"
 # What a document parsed from a string in memory is called.
 UNNAMED = "<text>"
 
+# The one character no file system allows in a name.
+NUL = chr(0)
+
 # doc/template.md#unknown-names reserves this prefix, in either case,
 # for a name an engine other than this one defines.  A name carrying it
 # is never reported and never measured against a real one: the prefix is
@@ -342,6 +345,25 @@ class Node:
         if not isinstance(value, str):
             self.error(f"want a string, got {kind_of(value)}", prop)
             return default
+        return value
+
+    def filename(self, prop: str) -> str | None:
+        """Return a string property that names a file or a directory.
+
+        A NUL is refused here, where the property can be named.
+        No file system allows one in a name, and Python refuses such
+        a path with a ValueError, not the OSError that every other path
+        that will not open gives.  A NUL that reached the build stopped
+        it with that ValueError, which named neither node nor property.
+
+        Args:
+            prop: The property name.
+
+        """
+        value = self.string(prop)
+        if value is not None and NUL in value:
+            self.error("a path cannot hold a NUL character", prop)
+            return None
         return value
 
     @overload

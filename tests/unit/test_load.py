@@ -476,6 +476,72 @@ report name="host" basedir="shared" {{
     assert loaded.report.basedir == (tmp_path / "shared").resolve()
 
 
+# -- a path no file system allows -------------------------------------
+#
+# Python refuses a path holding a NUL with a ValueError, not the OSError
+# every other path that will not open gives.  So the loader refuses one,
+# where the error can name the node and the property that wrote it.
+# That is the one error: the node still wrote the property,
+# so it is not also said to name no file at all.
+
+# How KDL spells a NUL: a backslash, then `u{0}`.  A NUL written
+# as itself is a parse error, so this is how a value comes to hold one.
+KDL_NUL = chr(92) + "u{0}"
+
+
+def the_one_error(loaded: Loaded) -> tuple[str, str | None]:
+    """Return the node and property of a load's one error, a NUL's.
+
+    Args:
+        loaded: What the load produced.
+
+    """
+    assert len(loaded.errors) == 1, joined(loaded)
+    (error,) = loaded.errors
+    assert error.message == "a path cannot hold a NUL character"
+    return str(error.location.path), error.location.prop
+
+
+def test_a_nul_in_a_font_file_is_an_error_naming_the_font() -> None:
+    text = SKELETON.format(
+        font=FONT.as_posix() + KDL_NUL,
+        declarations="",
+        layout="",
+        detail='field text="x"',
+    )
+    loaded = load_text(text, file="probe.kdl")
+    assert the_one_error(loaded) == ('report > font "body"', "file")
+
+
+def test_a_nul_in_an_image_file_is_an_error_naming_the_image() -> None:
+    # embed=#false asks for a file as well, and is not refused either.
+    image = f'image file="logo{KDL_NUL}.png" embed=#false width=9 height=9'
+    loaded = built(detail=image)
+    path = "report > layout > detail > image"
+    assert the_one_error(loaded) == (path, "file")
+
+
+def test_a_nul_in_a_subreport_template_is_refused_before_it_is_read() -> None:
+    """The template is read while the host loads, so this crashed the load."""
+    subreport = f'subreport template="inner{KDL_NUL}.kdl" seq=1 data="[]"'
+    loaded = built(detail=f'field text="x"\n{subreport}')
+    path = "report > layout > detail > subreport"
+    assert the_one_error(loaded) == (path, "template")
+
+
+def test_a_nul_in_basedir_is_an_error_naming_the_report() -> None:
+    text = SKELETON.format(
+        font=FONT.as_posix(),
+        declarations="",
+        layout="",
+        detail='field text="x"',
+    )
+    written = f'name="probe" basedir="shared{KDL_NUL}"'
+    text = text.replace('name="probe"', written)
+    loaded = load_text(text, file="probe.kdl")
+    assert the_one_error(loaded) == ("report", "basedir")
+
+
 # -- what a load returns ----------------------------------------------
 
 
