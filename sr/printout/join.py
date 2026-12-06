@@ -51,8 +51,8 @@ def join(printouts: Iterable[Printout]) -> Printout:
     The pages follow one another and are numbered anew from 1.
     The header is the first printout's, but for what it counts or
     collects: the warnings follow one another, but for a `glyph`
-    warning the document holds already, the group counts are
-    added up by group name, and fonts are strict only where
+    warning the document holds already; the group counts are
+    added up by group name; and fonts are strict only where
     every printout's are.  The printouts given are not changed.
 
     Args:
