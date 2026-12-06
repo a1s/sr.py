@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import codecs
+import copy
 import decimal
 import io
 import numbers
@@ -397,6 +398,24 @@ class Detached:
         raise RuntimeError("detached")
 
 
+class Counted:
+    """A value with `keys` and item access that counts how often it is read."""
+
+    def __init__(self, **fields: Any) -> None:
+        """Hold the fields, read no times yet."""
+        self.fields = fields
+        self.reads = 0
+
+    def keys(self) -> list[str]:
+        """Return the names, counting one read."""
+        self.reads += 1
+        return list(self.fields)
+
+    def __getitem__(self, name: str) -> Any:
+        """Return one field."""
+        return self.fields[name]
+
+
 class Cents(int):
     """An int of a type of its own."""
 
@@ -770,6 +789,57 @@ def test_a_value_nests_a_hundred_deep_at_most() -> None:
         with pytest.raises(BuildError) as refused:
             one({"v": nested(depth)})
         assert str(refused.value) == want
+
+
+def test_an_object_many_rows_hold_is_converted_once() -> None:
+    # One heading every row refers to, declared in one member and not
+    # in the other, with items of its own.
+    heading = Counted(name="Heading", items=[Pair(1, "x"), Line(2)])
+    rows = records_given(
+        [{"n": index, "hdr": heading, "again": heading} for index in range(3)],
+        records(hdr="object"),
+    )
+    assert heading.reads == 1
+    first = rows[0]["hdr"]
+    assert all(row["hdr"] is first and row["again"] is first for row in rows)
+    assert first["name"] == "Heading"
+    items = [dict(item) for item in first["items"]]
+    assert items == [{"number": 1, "name": "x"}, {"number": 2}]
+
+
+def test_what_rows_share_converts_as_copies_of_it_would() -> None:
+    heading = {
+        "when": datetime(2026, 1, 1, 9, 30),
+        "price": decimal.Decimal("1.50"),
+        "lines": [Line(1), Pair(2, "y")],
+    }
+    shared = records_given([{"n": index, "hdr": heading} for index in range(2)], None)
+    copied = records_given(
+        [{"n": index, "hdr": copy.deepcopy(heading)} for index in range(2)], None
+    )
+    assert shared == copied
+
+
+def test_a_value_that_contains_itself_is_refused_though_rows_share_a_part() -> None:
+    # The part converts with the first row, and is met again in the loop.
+    part = {"a": 1}
+    looped: dict[str, Any] = {"part": part}
+    looped["self"] = looped
+    with pytest.raises(BuildError) as refused:
+        records_given([{"v": part}, {"v": looped}], None)
+    assert str(refused.value) == "record 1: member 'v': dict contains itself"
+
+
+def test_a_shared_value_is_held_to_the_depth_limit_where_it_sits() -> None:
+    # Ninety-nine deep fits at the top of a row, and not two lists down.
+    deep = nested(99)
+    with pytest.raises(BuildError) as refused:
+        records_given([{"v": deep}, {"v": [[deep]]}], None)
+    assert str(refused.value) == "record 1: member 'v': nested more than 100 deep"
+    # Met nearer the top than it was made, it is what it became.
+    shallow = nested(98)
+    rows = records_given([{"v": [[shallow]]}, {"v": shallow}], None)
+    assert rows[1]["v"] is rows[0]["v"][0][0]
 
 
 def test_a_subclass_or_a_number_of_another_type_is_the_type_itself() -> None:

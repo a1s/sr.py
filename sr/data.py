@@ -112,6 +112,12 @@ SCALARS = (bool, int, float, Decimal, Time, Duration)
 # on recursion.
 DEEPEST = 100
 
+# The records and lists made of a host's values so far, by the identity
+# of the value each was made of: that value, kept so that no other value
+# takes its identity while it is a key; what it became; and the depth,
+# in containers around it, of the deepest place it was made at.
+Converted = dict[int, tuple[Any, Any, int]]
+
 
 def read_records(
     source: Path | str | TextIO, declared: Records | None, name: str | None = None
@@ -326,6 +332,13 @@ def records_given(
     as a subreport's element is: the host computed it,
     and no JSON spelled it.
 
+    An object or a list that many rows hold, such as one heading
+    every row refers to, is converted once for all of them rather
+    than once for each.  What it became is frozen, so the records
+    can share it.  Coercing it by a declared member stays per row:
+    a record in an `object` member and a list in a `list` member
+    are kept as they are, and a scalar is not shared.
+
     Args:
         rows: The records, in order: any iterable, read once.
         declared: The template's `records` node, where it has one.
@@ -353,6 +366,7 @@ def records_given(
     except TypeError:
         raise refused from None
     members = {} if declared is None else {one.name: one for one in declared.members}
+    converted: Converted = {}
     found = []
     for index, row in enumerate(given):
         try:
@@ -367,7 +381,7 @@ def records_given(
                 f"want a mapping or an object, got {got}",
                 Location(file=where, record=index),
             )
-        found.append(record_given(fields, members, index, where))
+        found.append(record_given(fields, members, index, where, converted))
     return tuple(found)
 
 
@@ -376,6 +390,7 @@ def record_given(
     members: Mapping[str, Member],
     index: int,
     where: str | None,
+    converted: Converted,
 ) -> Record:
     """Return one record of a host's, its declared members coerced.
 
@@ -387,6 +402,8 @@ def record_given(
         members: What the template declares, by name.
         index: Which record this is, from zero.
         where: What to call the rows in a diagnostic.
+        converted: What the rows before this one have made
+            of their values, which this one adds to.
 
     Raises:
         BuildError: A name is not a string, or a value has no counterpart
@@ -404,7 +421,7 @@ def record_given(
             ) from None
         member = members.get(name)
         try:
-            held = host_value(value)
+            held = host_value(value, converted=converted)
             found[name] = held if member is None else typed(held, member)
         except BadValue as refusal:
             raise BuildError(
@@ -544,7 +561,11 @@ def unread(value: Any) -> str:
     return ""
 
 
-def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
+def host_value(
+    value: Any,
+    within: frozenset[int] = frozenset(),
+    converted: Converted | None = None,
+) -> Any:
     """Return a value a host program gave as this engine holds it.
 
     JSON's scalars are this engine's already, and so are its decimal,
@@ -574,11 +595,22 @@ def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
     deep at most.  Anything else is refused rather than guessed at:
     bytes, a time of day, a set.
 
+    A value with fields, a list, or a tuple met again is what it became
+    the first time, read from ``converted``, rather than converted anew,
+    so a change the host made to it in between is not seen.  Sharing
+    what it became is safe, since a record and a list are frozen, and
+    hides no loop: a value converted once contains no container it sits
+    in now, or it would have contained itself.  It is converted again
+    where it sits deeper than it did, as its contents may nest too deep
+    there.
+
     Args:
         value: What the host gave.
         within: The containers the value sits in, by identity,
             so that one that contains itself is refused
             rather than followed for ever.
+        converted: What the records and lists made so far were made of,
+            which this call reads and adds to; a fresh one otherwise.
 
     Raises:
         BadValue: The value has no counterpart here, a name in it
@@ -587,7 +619,7 @@ def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
 
     """
     if isinstance(value, Enum):
-        return host_value(value.value, within)
+        return host_value(value.value, within, converted)
     if value is None or type(value) in SCALARS:
         return value
     if isinstance(value, str):
@@ -620,19 +652,30 @@ def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
         return str(value)
     if id(value) in within:
         raise BadValue(f"{host_type(value)} contains itself")
-    if len(within) >= DEEPEST:
+    depth = len(within)
+    if depth >= DEEPEST:
         raise BadValue(f"nested more than {DEEPEST} deep")
+    if converted is None:
+        converted = {}
+    earlier = converted.get(id(value))
+    if earlier is not None and earlier[0] is value and depth <= earlier[2]:
+        return earlier[1]
     inside = within | {id(value)}
     fields = fields_of(value)
     if fields is not None:
-        return Record(named(fields, inside))
-    if isinstance(value, list | tuple | FrozenList):
-        return FrozenList(host_value(item, inside) for item in value)
-    got = host_type(value) + unread(value)
-    raise BadValue(f"want a value a record can hold, got {got}")
+        made: Any = Record(named(fields, inside, converted))
+    elif isinstance(value, list | tuple | FrozenList):
+        made = FrozenList(host_value(item, inside, converted) for item in value)
+    else:
+        got = host_type(value) + unread(value)
+        raise BadValue(f"want a value a record can hold, got {got}")
+    converted[id(value)] = (value, made, depth)
+    return made
 
 
-def named(fields: Mapping[Any, Any], within: frozenset[int]) -> dict[str, Any]:
+def named(
+    fields: Mapping[Any, Any], within: frozenset[int], converted: Converted
+) -> dict[str, Any]:
     """Return the fields of a value a row holds as a record's, converted.
 
     A refusal names no field here: :func:`record_given` names the row's
@@ -641,6 +684,7 @@ def named(fields: Mapping[Any, Any], within: frozenset[int]) -> dict[str, Any]:
     Args:
         fields: The fields, by name.
         within: The containers they sit in, by identity.
+        converted: What the records and lists made so far were made of.
 
     Raises:
         BadValue: A name is not a string, or a value is refused,
@@ -649,7 +693,7 @@ def named(fields: Mapping[Any, Any], within: frozenset[int]) -> dict[str, Any]:
     """
     found: dict[str, Any] = {}
     for key, value in fields.items():
-        found[name_of(key)] = host_value(value, within)
+        found[name_of(key)] = host_value(value, within, converted)
     return found
 
 
