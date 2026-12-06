@@ -444,7 +444,14 @@ def declarations(visit: Visit) -> None:
                 )
     blobs = {one.name for one in report.data}
     for font in report.fonts:
-        font_rules(visit, font.path, font.typeface, font.file, font.data, blobs)
+        font_rules(
+            visit,
+            font.path,
+            font.typeface,
+            font.has_file,
+            font.data,
+            blobs,
+        )
     for blob in report.data:
         if (blob.expr is None) == (not blob.has_content):
             visit.diagnostics.error(
@@ -463,7 +470,7 @@ def font_rules(
     visit: Visit,
     path: NodePath,
     typeface: str | None,
-    file: str | None,
+    has_file: bool,
     data: str | None,
     blobs: set[str],
 ) -> None:
@@ -473,15 +480,19 @@ def font_rules(
         visit: The document and its collectors.
         path: The node's path, for the diagnostic.
         typeface: The family it names, where it names one.
-        file: The path it names, where it names one.
+        has_file: Whether it writes ``file=``, accepted or not.
         data: The blob it names, where it names one.
         blobs: The names the report's ``data`` nodes declare.
 
     """
     sources = [
         name
-        for name, given in (("typeface", typeface), ("file", file), ("data", data))
-        if given is not None
+        for name, given in (
+            ("typeface", typeface is not None),
+            ("file", has_file),
+            ("data", data is not None),
+        )
+        if given
     ]
     if len(sources) != 1:
         visit.diagnostics.error(
@@ -842,7 +853,7 @@ def image_source(visit: Visit, element: Image) -> None:
     sources = [
         name
         for name, given in (
-            ("file", element.file),
+            ("file", True if element.has_file else None),
             ("data", element.data),
             ("content", True if element.has_content else None),
         )
@@ -854,7 +865,7 @@ def image_source(visit: Visit, element: Image) -> None:
             f" this one has {len(sources)}",
             path=element.path,
         )
-    if not element.embed and element.file is None:
+    if not element.embed and not element.has_file:
         visit.diagnostics.error(
             "embed=#false writes a file reference, and only file supplies a path",
             path=element.path,
@@ -1041,7 +1052,7 @@ def subreport_rules(visit: Visit, band: Section, subreport: Subreport) -> None:
     names = [
         name
         for name, given in (
-            ("template", subreport.template),
+            ("template", True if subreport.has_template else None),
             ("embedded", subreport.embedded),
         )
         if given is not None

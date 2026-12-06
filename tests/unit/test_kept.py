@@ -9,12 +9,16 @@ it read differ, the file will not read, or the face was dropped.
 
 from __future__ import annotations
 
+import inspect
 import io
 import os
 import shutil
 import struct
+import sys
 from collections.abc import Iterator
 from pathlib import Path
+from types import FrameType
+from typing import Any
 
 import pytest
 
@@ -22,7 +26,7 @@ from sr import api
 from sr.errors import FontError, NodePath
 from sr.fonts.face import Face, Origin, build, cannot_read
 from sr.fonts.hostenum import Catalog, Source, enumerate_faces
-from sr.fonts.kept import forget_opened_faces, kept_blob, kept_file
+from sr.fonts.kept import Opened, forget_opened_faces, kept_blob, kept_file
 from sr.fonts.registry import register_typeface
 from sr.fonts.resolve import ALIASES, Resolver
 from sr.printout.write import write_jsonl
@@ -95,6 +99,7 @@ def font(
         typeface=typeface,
         file=file,
         data=data,
+        has_file=file is not None,
         size=size,
         bold=bold,
         italic=False,
@@ -454,8 +459,51 @@ def test_a_file_larger_than_the_byte_limit_is_not_kept(
     built: list[Origin],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    size = REGULAR.stat().st_size
-    monkeypatch.setattr("sr.fonts.kept.BYTE_LIMIT", size - 1)
+    # Kept, it would be the file used most recently, and every
+    # other file would go to make room for it before it went itself.
+    limit = REGULAR.stat().st_size
+    assert BOLD.stat().st_size > limit
+    monkeypatch.setattr("sr.fonts.kept.BYTE_LIMIT", limit)
+    kept_file(REGULAR).face(0)
     for _ in range(2):
-        assert not kept_file(REGULAR).face(0).bold
+        assert kept_file(BOLD).face(0).bold
+    kept_file(REGULAR).face(0)
+    assert [one.path for one in built] == [REGULAR, BOLD, BOLD]
+
+
+# -- another thread ---------------------------------------------------
+
+
+def test_a_file_dropped_as_its_face_is_added_still_gives_the_face(
+    built: list[Origin],
+) -> None:
+    """Another thread may drop the file between any two steps of a build.
+
+    A trace stands in for that thread.  It drops every kept file
+    just before the build tells the shelf of the face it added,
+    which once read again the shelf the line before had found set.
+
+    """
+    lines, first = inspect.getsourcelines(Opened.face)
+    told = first + next(
+        number for number, line in enumerate(lines) if ".trim()" in line
+    )
+
+    def stepped(frame: FrameType, event: str, arg: object) -> Any:
+        if event == "line" and frame.f_lineno == told:
+            forget_opened_faces()
+        return stepped
+
+    def called(frame: FrameType, event: str, arg: object) -> Any:
+        return stepped if frame.f_code is Opened.face.__code__ else None
+
+    opened = kept_file(REGULAR)
+    previous = sys.gettrace()
+    sys.settrace(called)
+    try:
+        face = opened.face(0)
+    finally:
+        sys.settrace(previous)
+    assert face.origin.path == REGULAR
+    assert kept_file(REGULAR).face(0) is not face
     assert len(built) == 2

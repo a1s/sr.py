@@ -564,6 +564,7 @@ class Loader:
             typeface=node.string("typeface"),
             file=node.filename("file"),
             data=node.string("data"),
+            has_file=node.has("file"),
             size=node.integer("size", default=0, required=True),
             bold=node.boolean("bold", default=False),
             italic=node.boolean("italic", default=False),
@@ -1263,6 +1264,7 @@ class Loader:
             data=node.string("data"),
             content=None if text is None else self.decode(node, text, "base64", None),
             has_content=bool(node.each("content")),
+            has_file=node.has("file"),
             scale=node.enum("scale", IMAGE_SCALES, default="cut"),
             proportional=node.boolean("proportional", default=True),
             embed=node.boolean("embed", default=True),
@@ -1388,6 +1390,7 @@ class Loader:
         file = None if template is None else (basedir / template).resolve()
         return Subreport(
             template=template,
+            has_template=node.has("template"),
             file=file,
             report=None if file is None else self.referenced(node, file),
             embedded=embedded,

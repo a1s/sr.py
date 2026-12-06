@@ -67,6 +67,7 @@ def font(
         typeface=typeface,
         file=file,
         data=data,
+        has_file=file is not None,
         size=size,
         bold=bold,
         italic=italic,

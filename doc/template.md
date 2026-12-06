@@ -1868,9 +1868,10 @@ one face at different sizes share it, since the size is not part
 of the face.
 
 What is kept is bounded: at most sixteen faces, from at most 64 MB
-of font files, the file used least recently going first. Only a face
-a build asked for is kept, not the other faces of its collection,
-and a face that will not open is not kept. A library caller
+of font files, the file used least recently going first. A font file
+larger than 64 MB is not kept, and the files kept before it stay.
+Only a face a build asked for is kept, not the other faces of its
+collection, and a face that will not open is not kept. A library caller
 releases the kept faces with `sr.api.forget_opened_faces()`.
 
 ### The family alias table

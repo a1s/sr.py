@@ -40,12 +40,12 @@ which changes no measurement and holds only the characters the face maps.
 
 **What is kept is bounded.**  At most :data:`FACE_LIMIT` faces are kept,
 from at most :data:`BYTE_LIMIT` bytes of font files.  The file used least
-recently goes first, with its faces, and a file larger than the limit
-is not kept at all.  A parsed face holds more than its file's size:
-about 2.5 MB for Windows' Arial, a 1 MB file, and about 50 MB for
-one face of MingLiU's 35 MB collection.  Only a face a build asked
-for is kept.  Choosing a face of a collection by its style builds
-the faces before it, and of those only the style bits are kept.
+recently goes first, with its faces.  A file larger than the byte limit
+is not kept at all, and the files kept already stay.  A parsed face holds
+more than its file's size: about 2.5 MB for Windows' Arial, a 1 MB file,
+and about 50 MB for one face of MingLiU's 35 MB collection.  Only a face
+a build asked for is kept.  Choosing a face of a collection by its style
+builds the faces before it, and of those only the style bits are kept.
 
 **A face that will not open is not kept**, and is opened again
 by the next build that asks for it.  Its refusal names the file as the
@@ -100,8 +100,11 @@ class Opened:
         faces: The faces a build asked for, by index.
         styles: The style bits of each face looked at, by index,
             or ``None`` for one that would not build.
-        shelf: What keeps it, told when a face is added;
-            ``None`` where nothing does.
+        shelf: The shelf that took it, told when a face is added;
+            ``None`` where none did.  It is set once and never cleared,
+            because another thread may drop the file while a face
+            of it is built.  A dropped file still tells the shelf,
+            which then trims only what it holds.
 
     """
 
@@ -142,8 +145,9 @@ class Opened:
         if found is None:
             built = build(self.data, replace(self.origin, index=index))
             found = self.faces.setdefault(index, built)
-            if self.shelf is not None:
-                self.shelf.trim()
+            shelf = self.shelf
+            if shelf is not None:
+                shelf.trim()
         return found
 
     def style(self, index: int) -> Style | None:
@@ -176,9 +180,9 @@ class Shelf:
 
     Attributes:
         lock: Held while the kept files are looked at or changed.
-            Building a face happens outside it, so that builds on
-            two threads do not wait on each other's fonts.  Reentrant,
-            because a file taken may be over the limits on its own.
+            Building a face happens outside it, so that builds
+            on two threads do not wait on each other's fonts.
+            Reentrant, because taking a file trims while holding it.
         held: The kept files, the one used least recently first.
 
     """
@@ -191,11 +195,17 @@ class Shelf:
     def take(self, key: Key, origin: Origin) -> Opened:
         """Return the file kept under a key, keeping it first if it is not.
 
+        A file larger than the byte limit is handed back unkept.
+        Kept, it would be the file used most recently, and every
+        other file would be dropped to make room before it was.
+
         Args:
             key: The file's key, which holds its bytes.
             origin: Where it was read from, for the faces built from it.
 
         """
+        if len(key[2]) > BYTE_LIMIT:
+            return Opened(key[2], origin)
         with self.lock:
             held = self.held.get(key)
             if held is None:
@@ -212,15 +222,12 @@ class Shelf:
             size = sum(len(one.data) for one in self.held.values())
             while self.held and (faces > FACE_LIMIT or size > BYTE_LIMIT):
                 _, gone = self.held.popitem(last=False)
-                gone.shelf = None
                 faces -= len(gone.faces)
                 size -= len(gone.data)
 
     def forget(self) -> None:
         """Drop every kept file, so that the next build opens each again."""
         with self.lock:
-            for one in self.held.values():
-                one.shelf = None
             self.held.clear()
 
     def forked(self) -> None:
