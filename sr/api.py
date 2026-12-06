@@ -28,11 +28,11 @@ by every build that is given it.  What :func:`sr.template.load`
 returned is built as it is, so a caller that builds one template
 many times, or reads its parameters before the first build,
 loads it once, and every build reads the same version of it
-and of the templates its subreports name.  The fonts, images,
-and `data` files it names are still read by each build.
-The build takes the whole load rather than only its report,
-because a warning the load raised with a kind belongs in
-the printout header, and a report alone has lost it.
+and of the templates its subreports name.  The images and `data` files
+it names are still read by each build, and its fonts are opened again
+where a file changed.  The build takes the whole load rather than
+only its report, because a warning the load raised with a kind
+belongs in the printout header, and a report alone has lost it.
 How a load judges names is settled when it loads,
 so ``strict_names`` and ``accepted`` beside a loaded template
 would go nowhere, and they are refused rather than ignored.
@@ -42,6 +42,13 @@ fonts the first time, and later builds in the process reuse that table
 while the font files are unchanged.  :func:`forget_host_catalog` is
 re-exported here for the changes that check cannot see, which
 doc/template.md#host-enumeration lists.
+
+The faces a build opens are kept the same way, whichever step
+of the chain found them, and a later build takes a kept face
+while its file is unchanged, so a template built many times
+opens its fonts once.  The check is the table's, and so is
+what it cannot see.  :func:`forget_opened_faces` drops the kept faces
+for that, and a change to a font the host table lists needs both functions.
 
 That check is still a walk of the font directories on every build.
 A program that knows its fonts' files registers them instead,
@@ -66,6 +73,7 @@ from sr.expr import Record, Time
 from sr.expr.builtins import parse_time
 from sr.expr.golayout import RFC3339
 from sr.fonts.hostenum import forget_host_catalog
+from sr.fonts.kept import forget_opened_faces
 from sr.fonts.registry import forget_typefaces, register_typeface
 from sr.layout.loop import Build, Builder
 from sr.printout.model import Printout
@@ -82,6 +90,7 @@ __all__ = [
     "build_records",
     "build_time_of",
     "forget_host_catalog",
+    "forget_opened_faces",
     "forget_typefaces",
     "register_typeface",
 ]

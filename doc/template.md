@@ -1846,6 +1846,31 @@ named with `file=` is recorded relative to the printout, so it travels with it;
 one the engine found on the host is recorded as it was opened. Under strict mode
 only the first case can arise.
 
+**Opened faces may be kept between builds.** Opening a face decodes
+its character map and advances, which is most of what resolving
+a `font` node costs. A process may keep the faces it opened and
+hand one to a later build that asks for the same face, provided
+it is the face opening the file now would give.
+
+This engine keeps a face by the path its file was opened by,
+spelled as the template, the program, or the host spelled it,
+or by the name of its `data` node, and by its index in the file.
+The spelling is part of the key because the printout records it.
+Before handing out a face from a file, the engine compares the file's
+modification time, change time, size, and inode with what they were
+just before it was read, and opens the file to see that it still
+reads. A `data` blob is compared byte for byte. Any difference,
+and the file is read again. `font` nodes that name one face at
+different sizes share it, since the size is not part of the face.
+A face that will not open is not kept, and at most sixteen files are,
+the one used least recently going first.
+
+That check sees what the check of the [host table](#host-enumeration)
+sees, and misses what it misses: a file whose contents change while
+those four numbers stay put. A library caller that makes such
+a change in a running process asks for the kept faces to be
+forgotten, with `sr.api.forget_opened_faces()`.
+
 ### The family alias table
 
 Step 3 is this table. A `typeface` is looked up **whole**, with case folded
@@ -2049,7 +2074,9 @@ stays put:
   seconds on FAT, one on HFS+, and coarser on some network shares.
 
 A library caller that makes such a change in a running process asks for
-the kept table to be forgotten, with `sr.api.forget_host_catalog()`.
+the kept table to be forgotten, with `sr.api.forget_host_catalog()`,
+and for the [faces](#font-resolution) earlier builds opened,
+with `sr.api.forget_opened_faces()`.
 
 **Enumeration diagnostics are not report warnings.** They describe the machine,
 not the document, so they do not enter the [printout's warning
@@ -2105,11 +2132,12 @@ file that have one style, the first in the file is kept.
 **A file is refused when it is registered**, not when a build needs it.
 Registering reads the file and opens every face in it, and a file
 that will not read or a face that will not open is an error,
-with nothing of the file registered. A build opens the face again,
-and if it will not open by then, that is an error too, rather than
-a reason to look further. The program named that file, as a template
-names a `file`, and setting the text in another face would print
-what neither of them asked for.
+with nothing of the file registered. A build takes the face
+registering opened while it is [kept](#font-resolution), and opens
+it again otherwise. If it will not open by then, that is an error
+too, rather than a reason to look further. The program named that
+file, as a template names a `file`, and setting the text in another
+face would print what neither of them asked for.
 
 Registrations last for the life of the process, and a build reads
 the ones made before it began. `sr.api.forget_typefaces()` drops them.

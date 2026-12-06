@@ -28,6 +28,12 @@ the machine offers has changed.  Checking that is a walk of the font
 directories on every build, and a template whose every `typeface`
 is registered skips it, because no lookup reaches the host.
 
+**Faces outlive the build as well.**  Every face the chain opens,
+from a ``file``, a ``data`` blob, a registered file, the host,
+or as the substitute, is taken from :mod:`sr.fonts.kept`, which reads
+a file again only where it changed since an earlier build read it.
+`font` nodes that name one face at different sizes share it.
+
 Three things come out of a resolution besides the face: which step
 produced it, what the printout should record, and any warnings.
 Two warnings are raised here and both are doc/template.md's.  A `font`
@@ -44,20 +50,12 @@ visibly, so the dependable signal is the printout rather than the appearance.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from sr.errors import BuildWarning, FontError
 from sr.expr.values import quote
-from sr.fonts.face import (
-    Face,
-    Origin,
-    UnreadableFont,
-    build,
-    faces_in,
-    open_face,
-    read_bytes,
-)
+from sr.fonts.face import Face, Origin, UnreadableFont, faces_in
 from sr.fonts.hostenum import (
     Catalog,
     Entry,
@@ -66,6 +64,7 @@ from sr.fonts.hostenum import (
     host_sources,
     substitute_candidates,
 )
+from sr.fonts.kept import Opened, kept_blob, kept_file
 from sr.fonts.registry import Registry, registered_typefaces
 from sr.template.model import Font
 
@@ -360,15 +359,13 @@ class Resolver:
             data = self.blobs.get(font.data)
             if data is None:
                 raise FontError(f"data node {quote(font.data)} has no content yet")
-            origin = Origin(data=font.data)
+            source = kept_blob(font.data, data)
         else:
-            path = tidy(self.basedir / str(font.file))
-            data = read_bytes(path)
-            origin = Origin(path=path)
-        face = build(data, replace(origin, index=self.face_in(data, origin, font)))
+            source = kept_file(tidy(self.basedir / str(font.file)))
+        face = source.face(self.face_in(source, font))
         return Resolution(font, face, "explicit", self.declared_style(font, face))
 
-    def face_in(self, data: bytes, origin: Origin, font: Font) -> int:
+    def face_in(self, source: Opened, font: Font) -> int:
         """Return which face of a collection a `font` node selects.
 
         doc/template.md#font makes `bold` and `italic` choose among the
@@ -385,20 +382,19 @@ class Resolver:
         refusal names it.
 
         Args:
-            data: The whole file.
-            origin: Where it came from.
+            source: The file or blob, as read.
             font: The node, for the style it declares.
 
         """
-        if data[:4] != b"ttcf":
+        if source.data[:4] != b"ttcf":
             return 0
         try:
-            count = faces_in(data)
+            count = faces_in(source.data)
         except FontError:
             return 0
         for index in range(count):
             try:
-                face = build(data, replace(origin, index=index))
+                face = source.face(index)
             except FontError:
                 continue
             if face.bold == font.bold and face.italic == font.italic:
@@ -460,7 +456,7 @@ class Resolver:
         if found is None:
             return None
         try:
-            face = open_face(Path(str(found.path)), found.index)
+            face = kept_file(Path(str(found.path))).face(found.index)
         except FontError as refused:
             raise FontError(
                 f"typeface {quote(family)} is registered to a face "
@@ -521,7 +517,7 @@ class Resolver:
                 or the face is damaged past what enumeration reads.
 
         """
-        return open_face(Path(str(entry.origin.path)), entry.origin.index)
+        return kept_file(Path(str(entry.origin.path))).face(entry.origin.index)
 
     # -- step 4 --------------------------------------------------------
 
@@ -552,7 +548,7 @@ class Resolver:
         return Resolution(font, face, "substitute", warnings)
 
     def find_substitute(self) -> Face:
-        """Return the substitute face, opening it once per build.
+        """Return the substitute face, looking for it once per build.
 
         `bold` and `italic` are ignored here, since only regular faces
         are named.  A collection resolves to the face whose style bits
@@ -577,10 +573,9 @@ class Resolver:
             if path is None:
                 tried.append(f"{candidate} (not found)")
                 continue
-            origin = Origin(path=path)
             try:
-                data = read_bytes(path)
-                face = build(data, replace(origin, index=regular(data, origin)))
+                source = kept_file(path)
+                face = source.face(regular(source))
             except FontError as refused:
                 tried.append(f"{candidate} ({refused})")
                 continue
@@ -691,8 +686,8 @@ def monospace_warning(face: Face) -> tuple[BuildWarning, ...]:
     )
 
 
-def regular(data: bytes, origin: Origin) -> int:
-    """Return the index of the unstyled face in a font file's bytes.
+def regular(source: Opened) -> int:
+    """Return the index of the unstyled face in a font file.
 
     A face that will not parse is passed over, for the reason
     :meth:`Resolver.face_in` passes one over: face 0 is the fallback,
@@ -700,23 +695,22 @@ def regular(data: bytes, origin: Origin) -> int:
     refuse the file.
 
     Args:
-        data: The whole file.
-        origin: Where it came from; its ``index`` is ignored.
-            Passed through so that a refusal raised in here names its
-            file.  Nothing prints those today, since the loop below
-            passes them over, and an origin built without a file
-            spells itself `data None`.
+        source: The file, as read.  Its faces are built under its
+            origin, so that a refusal raised in here names its file.
+            Nothing prints those today, since the loop below passes
+            them over, and an origin built without a file spells
+            itself `data None`.
 
     Raises:
         FontError: The collection header is damaged.
 
     """
-    count = faces_in(data)
+    count = faces_in(source.data)
     if count == 1:
         return 0
     for index in range(count):
         try:
-            face = build(data, replace(origin, index=index))
+            face = source.face(index)
         except FontError:
             continue
         if not face.bold and not face.italic:

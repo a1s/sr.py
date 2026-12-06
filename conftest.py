@@ -6,7 +6,8 @@ belongs to the differential suite in ``tests/differential/``.
 
 The host font table is kept for the life of a process, which in a test
 run is every test one worker runs, so it is dropped here around each.
-So are the typefaces a test registered, which are kept the same way.
+So are the typefaces a test registered and the faces its builds opened,
+which are kept the same way.
 
 """
 
@@ -17,6 +18,7 @@ from collections.abc import Iterator
 import pytest
 
 from sr.fonts.hostenum import forget_host_catalog
+from sr.fonts.kept import forget_opened_faces
 from sr.fonts.registry import forget_typefaces
 
 
@@ -35,15 +37,18 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 @pytest.fixture(autouse=True)
 def nothing_kept() -> Iterator[None]:
-    """Start and end every test with no host table and no registrations.
+    """Start and end every test with no host table, registrations, or faces.
 
     A test that patches something enumeration calls would otherwise be
     handed a table an earlier test built, and pass or fail by the order
-    the tests ran in.
+    the tests ran in.  A test that patches the reading of a font file
+    would be handed a face an earlier test read.
 
     """
     forget_host_catalog()
     forget_typefaces()
+    forget_opened_faces()
     yield
     forget_host_catalog()
     forget_typefaces()
+    forget_opened_faces()

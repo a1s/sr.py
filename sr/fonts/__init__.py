@@ -1,9 +1,10 @@
 """Fonts: finding a face, describing it, and measuring text with it.
 
-Five modules, layered downward and importing in that order:
+Six modules, layered downward and importing in that order:
 
 =============  ============================================================
 ``face``       one face: its names, its style bits, its advances
+``kept``       the font files builds opened, kept for the builds after
 ``hostenum``   every face the machine has, in one family and style table
 ``registry``   the files a program registered for a typeface
 ``resolve``    the four-step chain of doc/template.md#font-resolution
@@ -43,6 +44,7 @@ from sr.fonts.hostenum import (
     host_catalog,
     host_sources,
 )
+from sr.fonts.kept import forget_opened_faces
 from sr.fonts.registry import (
     Registry,
     forget_typefaces,
@@ -78,6 +80,7 @@ __all__ = [
     "enumerate_faces",
     "faces_in",
     "forget_host_catalog",
+    "forget_opened_faces",
     "forget_typefaces",
     "host_catalog",
     "host_sources",
