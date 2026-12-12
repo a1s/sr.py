@@ -380,6 +380,23 @@ def test_parse_time_no_longer_reads_a_go_layout() -> None:
 
 
 @pytest.mark.parametrize(
+    ("text", "spec"),
+    [
+        ("9999-12-31 23:59 -2359", "%Y-%m-%d %H:%M %z"),
+        ("0001-01-01 00:00 +2359", "%Y-%m-%d %H:%M %z"),
+        ("9999-12-31T23:59:00-23:59", None),
+        ("0001-01-01T00:00:00+23:59", None),
+    ],
+)
+def test_parse_time_refuses_a_time_its_offset_moves_off_the_calendar(
+    text: str, spec: str | None
+) -> None:
+    """In the calendar where it is written, but not in UTC, where it is held."""
+    with pytest.raises(ExpressionError, match="outside the years 1 to 9999"):
+        TIME.members["parse_time"](text, spec)
+
+
+@pytest.mark.parametrize(
     ("text", "spec", "message"),
     [
         (20051231, "%Y%m%d", "parse_time\\(\\) wants a string, got int"),

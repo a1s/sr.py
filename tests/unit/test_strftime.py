@@ -134,6 +134,14 @@ def test_a_number_another_follows_is_read_at_its_full_width() -> None:
         ("%m%d", "131"),
         ("%H%M", "930"),
         ("%j%Y", "322005"),
+        # The last of a run is held to its width too: each of these
+        # is a number that lost its leading zero, every digit one field
+        # to the left, and the last field left with what remains.
+        ("%H%M", "105"),
+        ("%m%d", "101"),
+        ("%d%m", "101"),
+        ("%Y%m%d", "2026011"),
+        ("%S%f", "055"),
     ],
 )
 def test_a_number_another_follows_is_not_short(spec: str, text: str) -> None:
@@ -141,10 +149,10 @@ def test_a_number_another_follows_is_not_short(spec: str, text: str) -> None:
         read(spec, text)
 
 
-def test_the_last_number_of_a_run_may_still_be_short() -> None:
-    """Where it ends is where the text does, so it is not in doubt."""
-    assert read("%Y%m%d", "2026011") == datetime(2026, 1, 1, tzinfo=UTC)
-    assert read("%m%d %H", "011 9") == datetime(1900, 1, 1, 9, tzinfo=UTC)
+def test_a_number_on_its_own_may_still_be_short() -> None:
+    """A separator says where it ends, so the leading zero is not needed."""
+    assert read("%m%d %H", "0101 9") == datetime(1900, 1, 1, 9, tzinfo=UTC)
+    assert read("%S.%f", "05.5").microsecond == 500000
 
 
 def test_a_space_still_pads_a_number_another_follows() -> None:

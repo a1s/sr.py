@@ -380,11 +380,12 @@ digit, so that a report writes and reads the same on every machine that
 builds it. A directive the table does not list is an error, and so is
 a `%` that ends a format.
 
-Any other text is literal, and a format needs at least one directive.
-One with none would write the same text for every time, so it is an error.
-A layout that spells a date by example, as `02.01.2006` does, is such
-a format: `rental_date.format("02.01.2006")` is refused, rather than
-writing `02.01.2006` on every row. A `format` property is checked when the
+Any other text is literal, and a format needs at least one directive
+other than `%%`, which is only a `%`. One with none would write the same
+text for every time, so it is an error. A layout that spells a date by
+example, as `02.01.2006` does, is such a format:
+`rental_date.format("02.01.2006")` is refused, rather than writing
+`02.01.2006` on every row. A `format` property is checked when the
 template loads, and a format in an expression when it runs. An empty
 `format` on a parameter or a member is no format at all, and the value
 is read as RFC 3339.
@@ -392,15 +393,17 @@ is read as RFC 3339.
 Reading follows Python's `strptime`, except where this section says
 otherwise. Names and literal text match in any case, and a run of whitespace
 in the format matches any run of whitespace in the text. The whole text
-has to match: text left over is an error. A number with another number
-straight after it is read at its full width, leading zero and all:
-`%d%m%Y` reads `01012005` and refuses `1012005`. Python's `strptime`
+has to match: text left over is an error. Numbers written together,
+with nothing between them, are each read at their full width, leading zero
+and all: `%d%m%Y` reads `01012005` and refuses `1012005`. Python's `strptime`
 would read that as 10 January, though it is as likely 1 January written
-as a number, which lost its leading zero. The last number of such a run
-may still be short. A field the format does not read is Python's default
-for it: the year 1900, January, the first, and midnight. A date that
-does not exist, such as 30 February, is an error, and so is a second of 60.
-A format cannot read the same directive twice.
+as a number, which lost its leading zero. The last of them is held
+to its width too, or `%H%M` would read `105`, which is 01:05 written
+as a number, as 10:05. A number on its own still needs no leading zero.
+A field the format does not read is Python's default for it: the year 1900,
+January, the first, and midnight. A date that does not exist, such as
+30 February, is an error, and so is a second of 60. A format cannot read
+the same directive twice.
 
 A time read is in the location the caller gives, which for a parameter
 or a member is UTC, unless the format reads a zone: `%z` takes the offset

@@ -202,6 +202,20 @@ def test_a_datetime_with_no_offset_is_refused_for_what_is_wrong(
     assert "offset" not in str(refused.value)
 
 
+@pytest.mark.parametrize(
+    ("text", "spec"),
+    [
+        ("9999-12-31T23:59:00-23:59", None),
+        ("9999-12-31 23:59 -2359", "%Y-%m-%d %H:%M %z"),
+    ],
+)
+def test_a_datetime_its_offset_moves_off_the_calendar_is_refused(
+    text: str, spec: str | None
+) -> None:
+    with pytest.raises(BadValue, match="outside the years 1 to 9999 in UTC"):
+        parse_text("datetime", text, spec)
+
+
 def test_a_datetime_that_is_not_rfc_3339_is_refused_as_rfc_3339() -> None:
     # The offset is there but has no colon.
     # Read with no offset, the error would be about text left over,

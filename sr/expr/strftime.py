@@ -8,10 +8,11 @@ Python's ``strptime``, with the two differences that keep a report
 the same on every machine that builds it: the names are English
 whatever the locale, and a digit is an ASCII digit.
 
-Text outside a directive is literal, and a format needs at least one
-directive.  One with none would write the same text for every time,
-and a Go reference-time layout, which a template may still carry from
-before, is such a format: ``02.01.2006`` is refused, not written.
+Text outside a directive is literal, ``%%`` included, and a format
+needs at least one directive.  One with none would write the same text
+for every time, and a Go reference-time layout, which a template may
+still carry from before, is such a format: ``02.01.2006`` is refused,
+not written.
 
 The module works in primitives, an aware :class:`~datetime.datetime`
 and a nanosecond count, as :mod:`sr.expr.golayout` does, so that
@@ -126,11 +127,13 @@ READERS: Final[dict[str, str]] = {
     ),
 }
 
-# What a number reads when another number follows it with nothing
-# between: its full width, leading zero and all.  Python's patterns
-# would end it wherever the rest still matches, and so read `1012005`
-# by `%d%m%Y` as 10 January, where the text is as likely the number
-# 01012005 with its zero lost.  At full width it is refused instead.
+# What a number reads when another number touches it, before or after,
+# with nothing between: its full width, leading zero and all.  Python's
+# patterns would end it wherever the rest still matches, and so read
+# `1012005` by `%d%m%Y` as 10 January, where the text is as likely
+# the number 01012005 with its zero lost.  At full width it is refused.
+# The last number of the run is held to it too: were it let off,
+# `%H%M` would read `105`, which is 01:05 with its zero lost, as 10:05.
 # A space still pads a day or an hour, which keeps it two wide.
 FULL_WIDTH: Final[dict[str, str]] = {
     "Y": READERS["Y"],
@@ -257,9 +260,9 @@ def reader(spec: str) -> re.Pattern[str]:
     pieces: list[str] = []
     seen: set[str] = set()
     chunks = split_format(spec)
-    # What comes after each chunk, and after the last, nothing.
-    following = [kind for kind, _ in chunks[1:]] + [""]
-    for (kind, text), after in zip(chunks, following, strict=True):
+    # What comes before and after each chunk: nothing at either end.
+    kinds = ["", *(kind for kind, _ in chunks), ""]
+    for position, (kind, text) in enumerate(chunks):
         if kind == "literal":
             pieces.append(literal_pattern(text))
             continue
@@ -268,7 +271,8 @@ def reader(spec: str) -> re.Pattern[str]:
                 f"%{kind} appears twice in {spec!r}, and a time is read once"
             )
         seen.add(kind)
-        if kind in FULL_WIDTH and after in FULL_WIDTH:
+        before, after = kinds[position], kinds[position + 2]
+        if kind in FULL_WIDTH and (before in FULL_WIDTH or after in FULL_WIDTH):
             pieces.append(FULL_WIDTH[kind])
         else:
             pieces.append(READERS[kind])

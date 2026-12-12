@@ -1235,8 +1235,10 @@ def sr_strftime(moment: Time, spec: str) -> str:
         spec: The directives to write it with.
 
     Raises:
-        ExpressionError: The value is not a time, or a directive is
-            not one of the eighteen.
+        ExpressionError: The value is not a time or the format
+            not a string, a directive is not one of the eighteen,
+            the format ends in a lone ``%``, or it has no directive,
+            as a Go layout has none.
 
     """
     if not isinstance(moment, Time):
@@ -1389,6 +1391,31 @@ def time_value(
     return Time.from_datetime(moment, nanosecond)
 
 
+def checked_time(text: str, moment: datetime, nanosecond: int) -> Time:
+    """Return the time some text was read as, if the engine can hold it.
+
+    A time is held in UTC, and an offset can carry one that is still
+    in the calendar where it was written past either end of it:
+    9999-12-31 23:59 at -23:59 is in the year 10000 in UTC.
+
+    Args:
+        text: The value that was read, to name in a refusal.
+        moment: What it was read as.
+        nanosecond: The sub-second part, at full precision.
+
+    Raises:
+        ExpressionError: The time is outside the years 1 to 9999 in UTC.
+
+    """
+    try:
+        return Time.from_datetime(moment, nanosecond)
+    except OverflowError:
+        refused = f"cannot parse {text!r} as a time"
+        raise ExpressionError(
+            f"{refused}: it is outside the years 1 to 9999 in UTC"
+        ) from None
+
+
 def parse_time(text: str, format: str | None = None, location: str = "UTC") -> Time:
     """Return the time some text spells.
 
@@ -1410,7 +1437,7 @@ def parse_time(text: str, format: str | None = None, location: str = "UTC") -> T
         moment, nanosecond = golayout.parse_layout(golayout.RFC3339, text, zone)
     else:
         moment, nanosecond = strptime(format, text, zone)
-    return Time.from_datetime(moment, nanosecond)
+    return checked_time(text, moment, nanosecond)
 
 
 def from_timestamp(seconds: int, nanoseconds: int = 0) -> Time:

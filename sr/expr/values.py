@@ -777,8 +777,9 @@ class Time:
             spec: The format, as ``strftime`` takes it.
 
         Raises:
-            ExpressionError: A directive is not one of the eighteen,
-                or the format ends in a lone ``%``.
+            ExpressionError: The format is not a string, a directive
+                is not one of the eighteen, the format ends in a lone
+                ``%``, or it has no directive, as a Go layout has none.
 
         """
         if not isinstance(spec, str):

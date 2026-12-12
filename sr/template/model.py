@@ -43,8 +43,8 @@ from typing import Any, Final
 
 from sr.barcode import CHARSETS, LINEAR
 from sr.errors import BadValue, ExpressionError, NodePath, SrError
-from sr.expr import Decimal, Expression, FrozenList, Record, Time
-from sr.expr.builtins import parse_time
+from sr.expr import Decimal, Expression, FrozenList, Record
+from sr.expr.builtins import checked_time, parse_time
 from sr.expr.golayout import RFC3339, parse_layout
 from sr.expr.strftime import check_reading
 from sr.expr.values import (
@@ -1160,7 +1160,7 @@ def read_time(kind: str, text: str, format: str | None) -> Any:
         layout = RFC3339_DATE if kind == "date" else RFC3339
         if kind == "datetime" and NO_OFFSET.fullmatch(text):
             layout = RFC3339_NO_OFFSET
-        return Time.from_datetime(*parse_layout(layout, text, UTC))
+        return checked_time(text, *parse_layout(layout, text, UTC))
     except Exception as refused:
         raise BadValue(f"not a {kind}: {text!r} ({refused})") from None
 
