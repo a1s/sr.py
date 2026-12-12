@@ -1169,16 +1169,17 @@ def date_format(spec: str) -> str:
     """Return the ``format`` a ``date`` or ``datetime`` is read with, checked.
 
     A format that cannot read anything is refused where the template
-    gives it, rather than on the first value it meets.  Literal text
-    is not refused, a format with no directive at all included:
-    doc/expressions.md#date-formats reads it as text to match.
+    gives it, rather than on the first value it meets.  A format with
+    no directive is one: a Go layout a template carries from before
+    reads only its own spelling, so every value would be refused.
 
     Args:
         spec: The format as the template wrote it.
 
     Raises:
         BadValue: A directive is not one of the eighteen,
-            the format ends in a lone ``%``, or it names a directive twice.
+            the format ends in a lone ``%``, it has no directive,
+            or it names a directive twice.
 
     """
     try:

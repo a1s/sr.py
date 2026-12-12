@@ -537,6 +537,7 @@ class Loader:
         Only a ``date`` or ``datetime`` reads one.  A ``format`` on
         any other type is the validator's to report, and its spelling
         is not checked here, so that one mistake is reported once.
+        An empty ``format`` is none, and the value is RFC 3339.
 
         Args:
             node: The ``parameter`` or ``member`` node.
@@ -544,7 +545,7 @@ class Loader:
             spec: Its ``format``, where it has one.
 
         """
-        if spec is None or kind not in ("date", "datetime"):
+        if not spec or kind not in ("date", "datetime"):
             return True
         return node.parsed(model.date_format, spec, "format", None) is not None
 

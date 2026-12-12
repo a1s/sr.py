@@ -8,8 +8,10 @@ Python's ``strptime``, with the two differences that keep a report
 the same on every machine that builds it: the names are English
 whatever the locale, and a digit is an ASCII digit.
 
-Text outside a directive is literal.  A format with no directive in it
-is therefore a constant: it writes itself, and reads only itself.
+Text outside a directive is literal, and a format needs at least one
+directive.  One with none would write the same text for every time,
+and a Go reference-time layout, which a template may still carry from
+before, is such a format: ``02.01.2006`` is refused, not written.
 
 The module works in primitives, an aware :class:`~datetime.datetime`
 and a nanosecond count, as :mod:`sr.expr.golayout` does, so that
@@ -19,6 +21,7 @@ and a nanosecond count, as :mod:`sr.expr.golayout` does, so that
 
 from __future__ import annotations
 
+import calendar
 import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
@@ -92,11 +95,9 @@ def names_pattern(directive: str, names: tuple[str, ...]) -> str:
 
 
 # What each directive reads.  The numeric patterns are Python's own,
-# alternatives and all, since they decide where a field ends in a run
-# of digits with no separators: `%m%d` reads `131` as 31 January,
-# because no month is 13.  A pattern that took two digits whenever
-# it could would refuse it.
-# The flags make `\d` an ASCII digit and the names case-insensitive.
+# alternatives and all, which take a number with its leading zero
+# or without.  The flags make `\d` an ASCII digit and the names
+# case-insensitive.
 READERS: Final[dict[str, str]] = {
     "Y": r"(?P<Y>\d\d\d\d)",
     "y": r"(?P<y>\d\d)",
@@ -125,6 +126,25 @@ READERS: Final[dict[str, str]] = {
     ),
 }
 
+# What a number reads when another number follows it with nothing
+# between: its full width, leading zero and all.  Python's patterns
+# would end it wherever the rest still matches, and so read `1012005`
+# by `%d%m%Y` as 10 January, where the text is as likely the number
+# 01012005 with its zero lost.  At full width it is refused instead.
+# A space still pads a day or an hour, which keeps it two wide.
+FULL_WIDTH: Final[dict[str, str]] = {
+    "Y": READERS["Y"],
+    "y": READERS["y"],
+    "m": r"(?P<m>1[0-2]|0[1-9])",
+    "d": r"(?P<d>3[01]|[12]\d|0[1-9]| [1-9])",
+    "H": r"(?P<H>2[0-3]|[01]\d| \d)",
+    "I": r"(?P<I>1[0-2]|0[1-9]| [1-9])",
+    "M": r"(?P<M>[0-5]\d)",
+    "S": r"(?P<S>6[01]|[0-5]\d)",
+    "f": r"(?P<f>\d{6})",
+    "j": r"(?P<j>36[0-6]|3[0-5]\d|[12]\d\d|0[1-9]\d|00[1-9])",
+}
+
 # How many formats are kept split and compiled.  A report uses
 # a handful, and reads or writes a time with one of them per value.
 FORMATS_KEPT = 256
@@ -145,7 +165,7 @@ def split_format(spec: str) -> tuple[tuple[str, str], ...]:
 
     Raises:
         ExpressionError: A directive is not one of the eighteen,
-            or the format ends in a lone ``%``.
+            the format ends in a lone ``%``, or it has no directive.
 
     """
     chunks: list[tuple[str, str]] = []
@@ -172,6 +192,11 @@ def split_format(spec: str) -> tuple[tuple[str, str], ...]:
         chunks.append((directive, f"%{directive}"))
     if literal:
         chunks.append(("literal", "".join(literal)))
+    if all(kind == "literal" for kind, _ in chunks):
+        raise ExpressionError(
+            f"no directive in {spec!r}: a date format names its fields,"
+            " as %d.%m.%Y does"
+        )
     return tuple(chunks)
 
 
@@ -187,7 +212,7 @@ def strftime(spec: str, moment: datetime, nanosecond: int) -> str:
 
     Raises:
         ExpressionError: A directive is not one of the eighteen,
-            or the format ends in a lone ``%``.
+            the format ends in a lone ``%``, or it has no directive.
 
     """
     written: list[str] = []
@@ -231,7 +256,10 @@ def reader(spec: str) -> re.Pattern[str]:
     """
     pieces: list[str] = []
     seen: set[str] = set()
-    for kind, text in split_format(spec):
+    chunks = split_format(spec)
+    # What comes after each chunk, and after the last, nothing.
+    following = [kind for kind, _ in chunks[1:]] + [""]
+    for (kind, text), after in zip(chunks, following, strict=True):
         if kind == "literal":
             pieces.append(literal_pattern(text))
             continue
@@ -240,7 +268,10 @@ def reader(spec: str) -> re.Pattern[str]:
                 f"%{kind} appears twice in {spec!r}, and a time is read once"
             )
         seen.add(kind)
-        pieces.append(READERS[kind])
+        if kind in FULL_WIDTH and after in FULL_WIDTH:
+            pieces.append(FULL_WIDTH[kind])
+        else:
+            pieces.append(READERS[kind])
     return re.compile("".join(pieces), re.ASCII | re.IGNORECASE)
 
 
@@ -252,8 +283,8 @@ def check_reading(spec: str) -> None:
 
     Raises:
         ExpressionError: A directive is not one of the eighteen,
-            the format ends in a lone ``%``, or it names a directive
-            twice.
+            the format ends in a lone ``%``, it has no directive,
+            or it names a directive twice.
 
     """
     reader(spec)
@@ -359,10 +390,12 @@ def assemble(fields: dict[str, str], location: tzinfo) -> datetime:
         afternoon = fields.get("p", "AM").upper() == "PM"
         hour = int(fields["I"]) % 12 + (12 if afternoon else 0)
     if "j" in fields:
-        start = date(year, 1, 1)
-        reading = start + timedelta(days=int(fields["j"]) - 1)
-        if reading.year != year:
-            raise ValueError(f"{year} has no day {int(fields['j'])}")
+        # Checked before it is counted: day 366 of 9999 is past
+        # the last date there is, and counting to it would overflow.
+        ordinal = int(fields["j"])
+        if ordinal > 365 + calendar.isleap(year):
+            raise ValueError(f"{year} has no day {ordinal}")
+        reading = date(year, 1, 1) + timedelta(days=ordinal - 1)
         month, day = reading.month, reading.day
     zone = location
     if "z" in fields:

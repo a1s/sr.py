@@ -664,6 +664,7 @@ A `datetime` that leaves the offset off, as `2005-05-24T22:53:30`,
 is in UTC, so that the zone of the machine that runs the build decides
 nothing. Text read by a `format` is read by its directives,
 and a format that names no zone reads a time in UTC as well.
+An empty `format` is none, and the text is RFC 3339.
 
 Each byte of the text that is not part of a valid UTF-8 sequence reads
 as U+FFFD, whatever the type, as it does everywhere a string is made;

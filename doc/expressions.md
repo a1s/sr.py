@@ -360,8 +360,8 @@ of a `date` or `datetime` [parameter](template.md#parameter) or
 | `%y` | the year of the century, two digits | two digits: `69` to `99` are 1969 to 1999, `00` to `68` are 2000 to 2068 |
 | `%m` | the month, `01` to `12` | `1` to `12`, the leading zero optional |
 | `%d` | the day of the month, `01` to `31` | `1` to `31`, a leading zero or space optional |
-| `%H` | the hour, `00` to `23` | `0` to `23` |
-| `%I` | the hour of a twelve-hour clock, `01` to `12` | `1` to `12` |
+| `%H` | the hour, `00` to `23` | `0` to `23`, a leading zero or space optional |
+| `%I` | the hour of a twelve-hour clock, `01` to `12` | `1` to `12`, a leading zero or space optional |
 | `%p` | `AM` or `PM` | `AM` or `PM`, which moves an `%I` hour and nothing else |
 | `%M` | the minute, `00` to `59` | `0` to `59` |
 | `%S` | the second, `00` to `59` | `0` to `59` |
@@ -371,7 +371,7 @@ of a `date` or `datetime` [parameter](template.md#parameter) or
 | `%b` | the first three letters of it, `Jan` | the same |
 | `%A` | the weekday's name, `Monday` | a weekday's name, which decides nothing |
 | `%a` | the first three letters of it, `Mon` | the same |
-| `%z` | the offset, `+0300` | `Z`, or a sign, hours, minutes, and optionally seconds, with a colon between each or none: `+0300`, `+03:00`, `+03:00:30` |
+| `%z` | the offset in hours and minutes, `+0300`; seconds, which some zones' early offsets had, are left off | `Z`, or a sign, hours, minutes, and optionally seconds, with a colon between each or none: `+0300`, `+03:00`, `+03:00:30` |
 | `%Z` | the zone's abbreviation, `EEST`, or the offset where it has none | letters: `UTC`, `GMT`, `UT`, and `Z` are UTC, and any other name leaves the time in its location |
 | `%%` | `%` | `%` |
 
@@ -380,19 +380,26 @@ digit, so that a report writes and reads the same on every machine that
 builds it. A directive the table does not list is an error, and so is
 a `%` that ends a format.
 
-Any other text is literal. A format with no directive in it is literal
-throughout: `rental_date.format("02.01.2006")` writes `02.01.2006` on
-every row, and reads only that text. A layout that spells a date
-by example, as `02.01.2006` does, is such a format.
+Any other text is literal, and a format needs at least one directive.
+One with none would write the same text for every time, so it is an error.
+A layout that spells a date by example, as `02.01.2006` does, is such
+a format: `rental_date.format("02.01.2006")` is refused, rather than
+writing `02.01.2006` on every row. A `format` property is checked when the
+template loads, and a format in an expression when it runs. An empty
+`format` on a parameter or a member is no format at all, and the value
+is read as RFC 3339.
 
 Reading follows Python's `strptime`, except where this section says
 otherwise. Names and literal text match in any case, and a run of whitespace
 in the format matches any run of whitespace in the text. The whole text
-has to match: text left over is an error. A number with no separator
-after it ends where it has to, so `%m%d` reads `131` as 31 January,
-since no month is 13. A field the format does not read is Python's default
-for it: the year 1900, January, the first, and midnight. A date that does
-not exist, such as 30 February, is an error, and so is a second of 60.
+has to match: text left over is an error. A number with another number
+straight after it is read at its full width, leading zero and all:
+`%d%m%Y` reads `01012005` and refuses `1012005`. Python's `strptime`
+would read that as 10 January, though it is as likely 1 January written
+as a number, which lost its leading zero. The last number of such a run
+may still be short. A field the format does not read is Python's default
+for it: the year 1900, January, the first, and midnight. A date that
+does not exist, such as 30 February, is an error, and so is a second of 60.
 A format cannot read the same directive twice.
 
 A time read is in the location the caller gives, which for a parameter

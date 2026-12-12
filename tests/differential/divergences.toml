@@ -1326,9 +1326,12 @@ layout, where the pattern is an example date.  \
 doc/expressions.md#date-formats now gives all of them the directives \
 `strftime` takes, with `%f` added for a fraction of a second, and reads \
 a date as Python's `strptime` does.  A Go layout holds no directive, \
-so it is literal text, and writes or reads only itself.  \
-The reference writes each format of `probe/expressions/date-format` \
-as text, and refuses `probe/expressions/date-parse` and its check, \
+and a format with none is refused, rather than written as the same text \
+on every row.  The reference writes the two formats of \
+`probe/expressions/date-format` as text, since neither holds a token \
+of its layouts; reads `02.01.2006` in \
+`probe/expressions/date-format-literal` as the layout it is, which this \
+engine refuses; and refuses `probe/expressions/date-parse` and its check, \
 since its reading of the parameter's `format` does not match the default.  \
 It is a decision rather than a defect, and the reference is the side \
 that changes.\
@@ -1337,6 +1340,7 @@ ticket = "0.4.0: date formats, expressions.md#date-formats"
 since = "2026-12-06"
 affects = [
     "probe/expressions/date-format",
+    "probe/expressions/date-format-literal",
     "probe/expressions/date-parse",
     "validate/probe/expressions/date-parse",
 ]

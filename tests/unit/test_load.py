@@ -744,18 +744,24 @@ def test_a_member_s_date_format_is_checked_when_the_template_loads() -> None:
     assert loaded.errors[0].message == "not a date format: a trailing % in '%H%'"
 
 
-def test_a_date_format_with_no_directive_is_literal_text() -> None:
-    """A Go layout is text to match, so its own spelling is all it reads."""
-    loaded = built(
-        declarations='parameter "due" type="date" format="02.01.2006" '
-        'default="02.01.2006"'
-    )
-    assert loaded.ok, joined(loaded)
+def test_a_date_format_with_no_directive_is_refused_at_load() -> None:
+    """A Go layout a template carries from before is one, and is said to be."""
     loaded = built(
         declarations='parameter "due" type="date" format="02.01.2006" '
         'default="31.12.2005"'
     )
-    assert [one.location.prop for one in loaded.errors] == ["default"]
+    props = [one.location.prop for one in loaded.errors]
+    assert props == ["format"], joined(loaded)
+    assert loaded.errors[0].message.startswith(
+        "not a date format: no directive in '02.01.2006'"
+    )
+
+
+def test_an_empty_date_format_is_none() -> None:
+    """The value is RFC 3339, as it is with no format at all."""
+    declared = 'parameter "due" type="date" format="" default="2005-12-31"'
+    loaded = built(declarations=declared)
+    assert loaded.ok, joined(loaded)
 
 
 def test_a_format_on_a_type_that_is_not_a_date_is_reported_once() -> None:

@@ -176,7 +176,10 @@ LETTERS = re.compile(r"[A-Za-z]+")
 # So it is handed only text of exactly these shapes, each clock field
 # in its range, and anything else goes the long way, a refusal included.
 ISO_DAY = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
-ISO_CLOCK = r"T(?:[01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}(?:\.(?P<fraction>[0-9]+))?"
+ISO_CLOCK = (
+    r"T(?:[01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}"
+    r"(?:\.(?P<fraction>[0-9]+))?"
+)
 ISO_OFFSET = r"(?P<zone>Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
 SHORTCUTS = {
     "2006-01-02": re.compile(ISO_DAY),
@@ -599,7 +602,11 @@ def trailing_fraction(
     return read_fraction(reader, rest[0] + "9")
 
 
-def shortcut(layout: str, text: str, location: tzinfo) -> tuple[datetime, int] | None:
+def shortcut(
+    layout: str,
+    text: str,
+    location: tzinfo,
+) -> tuple[datetime, int] | None:
     """Return what a layout reads out of text of its usual shape, or None.
 
     The answer is the one :func:`parse_layout` gives, got sooner.
@@ -727,7 +734,9 @@ def parse_layout(layout: str, text: str, location: tzinfo) -> tuple[datetime, in
     try:
         # The text may spell an offset of a day or more, like `+24:00`,
         # and Python refuses one.
-        zone = location if offset is None else timezone(timedelta(seconds=offset))
+        zone = location
+        if offset is not None:
+            zone = timezone(timedelta(seconds=offset))
         moment = datetime(
             fields["year"],
             fields["month"],

@@ -308,7 +308,7 @@ def test_strftime_writes_every_directive() -> None:
     assert sr_strftime(moment, "%A %a %B %b") == "Tuesday Tue May May"
     assert sr_strftime(moment, "%I%p %j %y") == "10PM 144 05"
     assert sr_strftime(moment, "%Z %z") == "UTC +0000"
-    assert sr_strftime(moment, "100%%") == "100%"
+    assert sr_strftime(moment, "%d: 100%%") == "24: 100%"
 
 
 def test_strftime_is_locale_independent() -> None:
@@ -326,8 +326,18 @@ def test_an_unknown_directive_is_refused() -> None:
 def test_a_time_s_format_takes_the_same_directives() -> None:
     """doc/expressions.md#date-formats: one set of directives everywhere."""
     moment = TIME.members["parse_time"]("2005-05-24T22:53:30.25Z")
-    for spec in ("%d.%m.%Y", "%H:%M:%S.%f %z", "%A %j", "02.01.2006"):
+    for spec in ("%d.%m.%Y", "%H:%M:%S.%f %z", "%A %j"):
         assert moment.format(spec) == sr_strftime(moment, spec)
+
+
+def test_a_go_layout_is_refused_rather_than_written() -> None:
+    """It has no directive, and would be the same text on every row."""
+    moment = TIME.members["parse_time"]("2005-05-24T22:53:30Z")
+    refused = r"no directive in '02\.01\.2006'"
+    with pytest.raises(ExpressionError, match=refused):
+        moment.format("02.01.2006")
+    with pytest.raises(ExpressionError, match=refused):
+        sr_strftime(moment, "02.01.2006")
 
 
 def test_a_format_that_is_not_text_is_refused() -> None:
@@ -362,9 +372,11 @@ def test_parse_time_reads_a_wall_clock_in_the_location() -> None:
 
 
 def test_parse_time_no_longer_reads_a_go_layout() -> None:
-    """A layout has no directive, so it is text the value has to match."""
-    with pytest.raises(ExpressionError, match="does not match"):
+    """A layout has no directive, and a format with none is refused."""
+    with pytest.raises(ExpressionError, match="no directive in"):
         TIME.members["parse_time"]("31.12.2005", format="02.01.2006")
+    with pytest.raises(ExpressionError, match="no directive in"):
+        TIME.members["parse_time"]("", format="")
 
 
 @pytest.mark.parametrize(

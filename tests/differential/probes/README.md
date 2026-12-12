@@ -364,6 +364,7 @@ the reference gave, and names the section of `doc/` that answer became.
 | `expressions/decimal-precision` | how far a decimal's digits survive a float conversion |
 | `expressions/null-folds` | what a null does to an accumulator |
 | `expressions/date-format` | what a time's `.format` writes |
+| `expressions/date-format-literal` | what a date format with no directive does |
 | `expressions/date-parse` | what a date format reads |
 | `expressions/lambda` | the lambda both engines take, and what one prints as |
 | `expressions/lambda-star-args` | `*args` among a lambda's parameters |
@@ -535,7 +536,9 @@ a time's `.format` and a `format` property had taken went out of doc/.
 `expressions/date-layout`, which asked whether a point in such a layout
 was a fraction, went with them. `expressions/date-format` and
 `expressions/date-parse` ask what a format writes and what it reads,
-and both differ until the reference follows: `strftime-date-formats`.
+and `expressions/date-format-literal` what becomes of a layout a template
+still carries, which this engine refuses since it has no directive.
+All three differ until the reference follows: `strftime-date-formats`.
 `expressions/time-fields` and `records/datetime-no-offset` write their
 times with `strftime` and `str` now, which the two engines agree on,
 so that each still asks only its own question.

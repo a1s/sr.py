@@ -1,20 +1,20 @@
 // probes/expressions/date-format.kdl -- what a time's `.format` writes.
 //
 // A registered divergence: see `divergences.toml`, entry
-// `strftime-date-formats`.  The reference builds this and writes
-// each format as it is, since its `.format` takes a Go reference-time layout
-// and none of these holds one of its tokens.
+// `strftime-date-formats`.  The reference's `.format` takes
+// a Go reference-time layout, and neither of the formats it is
+// given here holds one of its tokens, so it writes each as it is.
 //
 // doc/expressions.md#date-formats gives `.format` the directives
 // `strftime` takes, so the two write the same, `%f` included:
 // six digits of the fraction, cut rather than rounded.
-// A Go layout has no directive in it, so it is text, and writes itself.
+// A Go layout, which has no directive, is `date-format-literal`'s.
 
 report name="expressions/date-format" {
   font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
   layout width=400 height=200 leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
     style font="body" color="black"
-    detail height=60 {
+    detail height=42 {
       // 31.12.2005, the date doc/template.md writes with `%d.%m.%Y`.
       field expr="time.time(year=2005, month=12, day=31).format('%d.%m.%Y')" left=0 top=0 right=0 height=12
       // 22:53:30.250999 +0000 UTC: six digits of the fraction, cut,
@@ -23,8 +23,6 @@ report name="expressions/date-format" {
       field expr="time.time(year=2005, month=5, day=24, hour=22, minute=53, second=30, nanosecond=250999999).format('%H:%M:%S.%f %z %Z')" left=0 top=14 right=0 height=12
       // The same time, by `strftime`: the same text.
       field expr="strftime(time.time(year=2005, month=5, day=24, hour=22, minute=53, second=30), '%A %d %B %Y, %I:%M %p')" left=0 top=28 right=0 height=12
-      // 02.01.2006, whatever the time: there is nothing in it to replace.
-      field expr="time.time(year=2005, month=12, day=31).format('02.01.2006')"             left=0 top=42 right=0 height=12
     }
   }
 }

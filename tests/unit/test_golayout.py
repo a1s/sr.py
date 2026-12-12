@@ -293,7 +293,10 @@ def test_the_usual_shapes_take_the_shortcut(layout: str, text: str) -> None:
         ("02.01.2006", "24.05.2005"),
     ],
 )
-def test_other_text_and_other_layouts_go_the_long_way(layout: str, text: str) -> None:
+def test_other_text_and_other_layouts_go_the_long_way(
+    layout: str,
+    text: str,
+) -> None:
     assert shortcut(layout, text, EAST) is None
 
 

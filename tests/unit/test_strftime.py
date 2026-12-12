@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -48,7 +48,7 @@ def test_every_directive_is_written() -> None:
     assert written("%A %a %B %b") == "Tuesday Tue May May"
     assert written("%I%p %j %y") == "10PM 144 05"
     assert written("%Z %z") == "UTC +0000"
-    assert written("100%%") == "100%"
+    assert written("%d: 100%%") == "24: 100%"
 
 
 def test_a_fraction_is_six_digits_and_truncated() -> None:
@@ -67,9 +67,13 @@ def test_a_fixed_offset_writes_its_offset_for_a_name() -> None:
     assert written("%Z", east) == "+0200"
 
 
-def test_a_format_with_no_directive_is_written_as_it_is() -> None:
-    assert written("02.01.2006") == "02.01.2006"
-    assert written("") == ""
+@pytest.mark.parametrize("spec", ["02.01.2006", "", "100%%", "Mon Jan 2"])
+def test_a_format_with_no_directive_is_refused(spec: str) -> None:
+    """It would write the same text for every time, as a Go layout does."""
+    with pytest.raises(ExpressionError, match="no directive in"):
+        written(spec)
+    with pytest.raises(ExpressionError, match="no directive in"):
+        read(spec, spec)
 
 
 @pytest.mark.parametrize(
@@ -113,10 +117,38 @@ def test_a_number_may_leave_out_its_leading_zero() -> None:
     assert read("%d.%m.%Y", " 5.6.2005") == datetime(2005, 6, 5, tzinfo=UTC)
 
 
-def test_a_run_of_digits_is_split_where_python_splits_it() -> None:
-    # No month is 13, so `%m` is the 1 alone.
-    assert read("%m%d", "131") == datetime(1900, 1, 31, tzinfo=UTC)
+def test_a_number_another_follows_is_read_at_its_full_width() -> None:
     assert read("%Y%m%d", "20260102") == datetime(2026, 1, 2, tzinfo=UTC)
+    assert read("%d%m%Y", "01012005") == datetime(2005, 1, 1, tzinfo=UTC)
+    assert read("%H%M%S", "092305").time() == time(9, 23, 5)
+    assert read("%S%f", "05123456").microsecond == 123456
+
+
+@pytest.mark.parametrize(
+    ("spec", "text"),
+    [
+        # Python's `strptime` reads this as 10 January.  It is as likely
+        # 01012005 written as a number, which lost its leading zero.
+        ("%d%m%Y", "1012005"),
+        # And this as 31 January, since no month is 13.
+        ("%m%d", "131"),
+        ("%H%M", "930"),
+        ("%j%Y", "322005"),
+    ],
+)
+def test_a_number_another_follows_is_not_short(spec: str, text: str) -> None:
+    with pytest.raises(ExpressionError, match="does not match"):
+        read(spec, text)
+
+
+def test_the_last_number_of_a_run_may_still_be_short() -> None:
+    """Where it ends is where the text does, so it is not in doubt."""
+    assert read("%Y%m%d", "2026011") == datetime(2026, 1, 1, tzinfo=UTC)
+    assert read("%m%d %H", "011 9") == datetime(1900, 1, 1, 9, tzinfo=UTC)
+
+
+def test_a_space_still_pads_a_number_another_follows() -> None:
+    assert read("%d%m%Y", " 1012005") == datetime(2005, 1, 1, tzinfo=UTC)
 
 
 def test_a_name_is_read_in_any_case() -> None:
@@ -160,6 +192,13 @@ def test_a_day_of_the_year_is_the_date() -> None:
 def test_a_day_past_the_end_of_the_year_is_refused() -> None:
     with pytest.raises(ExpressionError, match="2005 has no day 366"):
         read("%Y %j", "2005 366")
+
+
+def test_a_day_past_the_last_date_there_is_is_refused_the_same_way() -> None:
+    """Counting to it would overflow, which is not what went wrong."""
+    with pytest.raises(ExpressionError, match="9999 has no day 366"):
+        read("%Y %j", "9999 366")
+    assert read("%Y %j", "9999 365") == datetime(9999, 12, 31, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
@@ -213,12 +252,6 @@ def test_a_run_of_whitespace_reads_any_run_of_whitespace() -> None:
 def test_literal_text_is_read_in_any_case() -> None:
     """As Python's ``strptime`` reads it."""
     assert read("%Y-%m-%dT%H", "2005-05-24t22").hour == 22
-
-
-def test_a_format_with_no_directive_reads_only_itself() -> None:
-    assert read("02.01.2006", "02.01.2006") == datetime(1900, 1, 1, tzinfo=UTC)
-    with pytest.raises(ExpressionError, match=r"does not match '02\.01\.2006'"):
-        read("02.01.2006", "31.12.2005")
 
 
 def test_text_left_over_is_refused() -> None:
