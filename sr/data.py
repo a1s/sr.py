@@ -63,7 +63,6 @@ from typing import Any, TextIO
 from uuid import UUID
 
 from sr.errors import BadValue, BuildError, Location
-from sr.expr.golayout import RFC3339
 from sr.expr.values import (
     Decimal,
     Duration,
@@ -832,5 +831,5 @@ def as_text(value: Any) -> str:
     if isinstance(value, Decimal):
         return str(value)
     if isinstance(value, Time):
-        return value.format(RFC3339)
+        return value.rfc3339()
     raise BadValue(f"want a value, got {type_name(value)}")

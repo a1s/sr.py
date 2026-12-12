@@ -141,8 +141,8 @@ report name="Shown" {
 }
 """
 
-# A layout that writes a time with its offset, as RFC 3339 does.
-STAMP = "2006-01-02T15:04:05Z07:00"
+# A format that writes a time with its offset.
+STAMP = "%Y-%m-%dT%H:%M:%S%z"
 
 EAST = timezone(timedelta(hours=2))
 
@@ -210,21 +210,21 @@ class Broken(Mapping[str, Any]):
     [
         # The format reads text, and a date is not text.
         (
-            'type="date" format="02.01.2006" default="31.12.2005"',
-            'value.format("2006-01-02")',
+            'type="date" format="%d.%m.%Y" default="31.12.2005"',
+            'value.format("%Y-%m-%d")',
             date(2026, 1, 2),
             "2026-01-02",
         ),
         (
-            'type="date" format="02.01.2006"',
-            'value.format("2006-01-02")',
+            'type="date" format="%d.%m.%Y"',
+            'value.format("%Y-%m-%d")',
             "02.01.2026",
             "2026-01-02",
         ),
         # A number is written as text, which the format then reads.
         (
-            'type="date" format="20060102"',
-            'value.format("2006-01-02")',
+            'type="date" format="%Y%m%d"',
+            'value.format("%Y-%m-%d")',
             20260102,
             "2026-01-02",
         ),
@@ -233,26 +233,26 @@ class Broken(Mapping[str, Any]):
             'type="datetime"',
             f'value.format("{STAMP}")',
             datetime(2026, 1, 2, 3, 4, 5),
-            "2026-01-02T03:04:05Z",
+            "2026-01-02T03:04:05+0000",
         ),
         (
             'type="datetime"',
             f'value.format("{STAMP}")',
             datetime(2026, 1, 2, 3, 4, 5, tzinfo=EAST),
-            "2026-01-02T03:04:05+02:00",
+            "2026-01-02T03:04:05+0200",
         ),
         (
             'type="datetime"',
             f'value.format("{STAMP}")',
             date(2026, 1, 2),
-            "2026-01-02T00:00:00Z",
+            "2026-01-02T00:00:00+0000",
         ),
         # A `date` takes the start of the time's day, where it is read.
         (
             'type="date"',
             f'value.format("{STAMP}")',
             datetime(2026, 1, 2, 23, 30, tzinfo=EAST),
-            "2026-01-02T00:00:00+02:00",
+            "2026-01-02T00:00:00+0200",
         ),
         (
             'type="decimal"',
@@ -295,8 +295,8 @@ def test_a_value_of_the_program_s_own_is_read_by_the_declared_type(
 
 
 def test_text_is_still_read_by_the_format(tmp_path: Path) -> None:
-    """Text has a layout, and the format is what reads it."""
-    declared = 'type="date" format="02.01.2006"'
+    """Text has a shape, and the format is what reads it."""
+    declared = 'type="date" format="%d.%m.%Y"'
     with pytest.raises(ParameterError) as refused:
         shown(tmp_path, declared, "1", "2026-01-02")
     assert str(refused.value).startswith("parameter 'value': not a date: ")

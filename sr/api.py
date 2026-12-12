@@ -70,7 +70,6 @@ from sr.data import read_records, records_given
 from sr.errors import BuildError, BuildWarning, Diagnostic
 from sr.expr import Record, Time
 from sr.expr.builtins import parse_time
-from sr.expr.golayout import RFC3339
 from sr.fonts.hostenum import forget_host_catalog
 from sr.fonts.kept import forget_opened_faces
 from sr.fonts.registry import forget_typefaces, register_typeface
@@ -349,7 +348,7 @@ def build_time_of(given: str | None) -> Time:
     if given is None:
         return Time(time.time_ns())
     try:
-        return Time(parse_time(given, RFC3339).nanos)
+        return Time(parse_time(given).nanos)
     except BuildError:
         raise
     except Exception as refused:

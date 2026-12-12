@@ -92,6 +92,9 @@
 # anything of a record is on it, `footer-before-a-record`, and one
 # about the fold of a group with no title, `fold-without-a-title`.
 #
+# After `v0.3.0` came one decision about date formats,
+# `strftime-date-formats`.
+#
 # The milestone numbers:
 #   M0: Scaffold and oracle
 #   M1: Close the specification gaps
@@ -1310,4 +1313,30 @@ ticket = "0.3.0: the fold of a run with no title, layout.md#rollback"
 since = "2026-11-29"
 affects = [
     "probe/pagination/fold-without-a-title",
+]
+
+[[divergence]]
+id = "strftime-date-formats"
+summary = "a date format takes strftime directives here; the reference takes a Go reference-time layout"
+reason = """\
+A template spelled a date format two ways: `strftime` took the familiar \
+directives, while a time's `.format`, `time.parse_time`, and the `format` \
+of a `date` or `datetime` parameter or member took a Go reference-time \
+layout, where the pattern is an example date.  \
+doc/expressions.md#date-formats now gives all of them the directives \
+`strftime` takes, with `%f` added for a fraction of a second, and reads \
+a date as Python's `strptime` does.  A Go layout holds no directive, \
+so it is literal text, and writes or reads only itself.  \
+The reference writes each format of `probe/expressions/date-format` \
+as text, and refuses `probe/expressions/date-parse` and its check, \
+since its reading of the parameter's `format` does not match the default.  \
+It is a decision rather than a defect, and the reference is the side \
+that changes.\
+"""
+ticket = "0.4.0: date formats, expressions.md#date-formats"
+since = "2026-12-06"
+affects = [
+    "probe/expressions/date-format",
+    "probe/expressions/date-parse",
+    "validate/probe/expressions/date-parse",
 ]

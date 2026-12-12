@@ -10,6 +10,8 @@
 - Convert an object that many records share once per `build_records` call.
 - Fix reporting disallowed band errors for inline subreports.
 - Fix crashing on a NUL character in a template path.
+- Switch from Go layouts to strftime directives everywhere.
+- Add `%f`, the microseconds, to the date format directives.
 
 ## [0.3.0] - 2026-11-29
 

@@ -1,0 +1,31 @@
+// probes/expressions/date-parse.kdl -- what a date format reads.
+//
+// A registered divergence: see `divergences.toml`, entry
+// `strftime-date-formats`.  The reference refuses this template,
+// since it reads `format` as a Go reference-time layout: `%d.%m.%Y`
+// holds none of its tokens, so it is text that `31.12.2005` does not match.
+//
+// doc/expressions.md#date-formats reads a date the way Python's `strptime`
+// does, with English names and ASCII digits, and doc/template.md gives
+// a parameter's and a member's `format` the same directives.
+// One row each: a parameter's default, a member read from its records,
+// and `time.parse_time`, the last with a twelve-hour clock and an offset.
+
+report name="expressions/date-parse" {
+  parameter "due" type="date" format="%d.%m.%Y" default="31.12.2005"
+  records {
+    member "at" type="datetime" format="%d %b %Y %H:%M"
+  }
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout width=400 height=200 leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=60 {
+      // 2005-12-31
+      field expr="strftime(due, '%Y-%m-%d')" left=0 top=0 right=0 height=12
+      // 2005-05-24 22:53 +0000: no zone in the format, so UTC.
+      field expr="strftime(at, '%Y-%m-%d %H:%M %z')" left=0 top=14 right=0 height=12
+      // 2005-05-24 22:53 +0300
+      field expr="strftime(time.parse_time('24 May 2005 10:53PM +03:00', format='%d %B %Y %I:%M%p %z'), '%Y-%m-%d %H:%M %z')" left=0 top=28 right=0 height=12
+    }
+  }
+}

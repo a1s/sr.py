@@ -569,8 +569,8 @@ def test_a_datetime_with_a_zone_keeps_its_instant_and_its_offset() -> None:
     row = one({"t": datetime(2005, 5, 25, 1, 53, 30, 250000, tzinfo=plus_three)})
     moment = row["t"]
     assert isinstance(moment, Time)
-    assert moment.format("2006-01-02T15:04:05.000Z07:00") == (
-        "2005-05-25T01:53:30.250+03:00"
+    assert moment.format("%Y-%m-%dT%H:%M:%S.%f%z") == (
+        "2005-05-25T01:53:30.250000+0300"
     )
     in_utc = datetime(2005, 5, 24, 22, 53, 30, 250000, tzinfo=UTC)
     assert moment == Time.from_datetime(in_utc)
