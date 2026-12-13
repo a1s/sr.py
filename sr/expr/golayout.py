@@ -30,6 +30,7 @@ so that ``values`` may import it and it need import nothing.
 
 from __future__ import annotations
 
+import calendar
 import re
 from datetime import datetime, timedelta, timezone, tzinfo
 from functools import lru_cache
@@ -272,6 +273,49 @@ def is_digit(text: str, index: int) -> bool:
         return False
     character = text[index]
     return character.isascii() and character.isdigit()
+
+
+def field_refusal(
+    error: ValueError,
+    year: int,
+    month: int,
+    day: int,
+    hour: int = 0,
+    minute: int = 0,
+    second: int = 0,
+) -> str:
+    """Return why calendar fields name no time, in this engine's words.
+
+    Python words its refusal differently from one version to the next:
+    3.14 says which range a day is outside, and 3.11 to 3.13 only that
+    it is out of range.  A diagnostic would then change with the
+    interpreter that builds the report.  The fields are looked at only
+    once Python has refused them, so a time that exists costs nothing.
+
+    Args:
+        error: Python's refusal, said as it is where no field explains it.
+        year: The year, from 1.
+        month: The month, from 1.
+        day: The day of the month, from 1.
+        hour: The hour, from 0.
+        minute: The minute, from 0.
+        second: The second, from 0.
+
+    """
+    if not 1 <= year <= 9999:
+        return f"year {year} is outside 1 to 9999"
+    if not 1 <= month <= 12:
+        return f"month {month} is outside 1 to 12"
+    if not 1 <= day <= calendar.monthrange(year, month)[1]:
+        return f"{LONG_MONTHS[month - 1]} {year} has no day {day}"
+    for name, value, most in (
+        ("hour", hour, 23),
+        ("minute", minute, 59),
+        ("second", second, 59),
+    ):
+        if not 0 <= value <= most:
+            return f"{name} {value} is outside 0 to {most}"
+    return str(error)
 
 
 def nanoseconds(digits: str) -> int:
@@ -731,12 +775,13 @@ def parse_layout(layout: str, text: str, location: tzinfo) -> tuple[datetime, in
         raise reader.fail("the end of the value")
     if twelve and afternoon is not None:
         fields["hour"] = fields["hour"] % 12 + (12 if afternoon else 0)
+    refused = f"cannot parse {text!r} as a time"
+    # The text may spell an offset of a day or more, like `+24:00`,
+    # and Python holds none.
+    if offset is not None and abs(offset) >= 86400:
+        raise ExpressionError(f"{refused}: its offset is a day or more")
+    zone = location if offset is None else timezone(timedelta(seconds=offset))
     try:
-        # The text may spell an offset of a day or more, like `+24:00`,
-        # and Python refuses one.
-        zone = location
-        if offset is not None:
-            zone = timezone(timedelta(seconds=offset))
         moment = datetime(
             fields["year"],
             fields["month"],
@@ -748,5 +793,6 @@ def parse_layout(layout: str, text: str, location: tzinfo) -> tuple[datetime, in
             tzinfo=zone,
         )
     except ValueError as error:
-        raise ExpressionError(f"cannot parse {text!r} as a time: {error}") from None
+        reason = field_refusal(error, **fields)
+        raise ExpressionError(f"{refused}: {reason}") from None
     return moment, nanosecond

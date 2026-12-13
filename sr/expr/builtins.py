@@ -1363,7 +1363,9 @@ def time_value(
     A time before year 1 is refused rather than built.  The reference
     has one -- ``time.time()`` with nothing named is in the year -1 --
     and a value that no field access and no layout can render is not
-    worth carrying to reach it.
+    worth carrying to reach it.  So is a time its location moves past
+    either end of the years 1 to 9999 in UTC, where a time is held:
+    23:00 on 31 December 9999 in Los Angeles is in the year 10000 there.
 
     Args:
         year: The calendar year.
@@ -1381,14 +1383,25 @@ def time_value(
     """
     zone = find_location(location)
     carried, month_index = divmod(month - 1, 12)
+    first_year, first_month = year + carried, month_index + 1
     try:
-        first = datetime(year + carried, month_index + 1, 1, tzinfo=zone)
+        first = datetime(first_year, first_month, 1, tzinfo=zone)
         moment = first + timedelta(
             days=day - 1, hours=hour, minutes=minute, seconds=second
         )
-    except (ValueError, OverflowError) as error:
-        raise ExpressionError(f"time(): {error}") from None
-    return Time.from_datetime(moment, nanosecond)
+        # Inside the `try` as well: a time is held in UTC, and the
+        # location can carry one inside the calendar where it is told
+        # past either end of it there.
+        return Time.from_datetime(moment, nanosecond)
+    except OverflowError:
+        raise ExpressionError(
+            "time(): it is outside the years 1 to 9999 in UTC"
+        ) from None
+    except ValueError as error:
+        # Only the year can be wrong: the month has carried into it,
+        # and the day is the first.
+        reason = golayout.field_refusal(error, first_year, first_month, 1)
+        raise ExpressionError(f"time(): {reason}") from None
 
 
 def checked_time(text: str, moment: datetime, nanosecond: int) -> Time:

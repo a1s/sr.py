@@ -246,6 +246,26 @@ def test_a_date_that_does_not_exist_is_refused() -> None:
         parse_layout("2006-01-02", "2005-02-30", UTC)
 
 
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("0000-05-24T22:53:30Z", "year 0 is outside 1 to 9999"),
+        ("2005-13-24T22:53:30Z", "month 13 is outside 1 to 12"),
+        ("2005-02-29T22:53:30Z", "February 2005 has no day 29"),
+        ("2005-05-00T22:53:30Z", "May 2005 has no day 0"),
+        ("2005-05-24T24:53:30Z", "hour 24 is outside 0 to 23"),
+        ("2005-05-24T22:60:30Z", "minute 60 is outside 0 to 59"),
+        ("2005-05-24T22:53:60Z", "second 60 is outside 0 to 59"),
+        ("2005-05-24T22:53:30+24:00", "its offset is a day or more"),
+    ],
+)
+def test_refusals_read_alike_on_every_python(text: str, reason: str) -> None:
+    """Python's own wording changed in 3.14; this engine's does not."""
+    with pytest.raises(ExpressionError) as refused:
+        parse_layout(RFC3339, text, UTC)
+    assert str(refused.value) == f"cannot parse {text!r} as a time: {reason}"
+
+
 def test_only_ascii_digits_are_digits() -> None:
     """Python says the Devanagari digits are digits; a timestamp does not."""
     with pytest.raises(ExpressionError, match="cannot parse"):

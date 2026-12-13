@@ -273,12 +273,15 @@ def test_a_fraction_reads_at_most_six_digits() -> None:
 
 
 def test_a_date_that_does_not_exist_is_refused() -> None:
-    with pytest.raises(ExpressionError, match="day 30 must be in range"):
+    """In the engine's words, which Python's own change from 3.13 to 3.14."""
+    with pytest.raises(ExpressionError, match=r"February 2005 has no day 30$"):
         read("%Y-%m-%d", "2005-02-30")
+    with pytest.raises(ExpressionError, match=r"year 0 is outside 1 to 9999$"):
+        read("%Y %j", "0000 001")
 
 
 def test_a_leap_second_is_refused() -> None:
-    with pytest.raises(ExpressionError, match=r"second must be in 0\.\.59"):
+    with pytest.raises(ExpressionError, match=r"second 60 is outside 0 to 59$"):
         read("%H:%M:%S", "23:59:60")
 
 

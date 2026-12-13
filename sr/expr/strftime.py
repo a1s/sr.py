@@ -36,6 +36,7 @@ from sr.expr.golayout import (
     SHORT_MONTHS,
     SHORT_WEEKDAYS,
     UTC_NAMES,
+    field_refusal,
     offset_text,
     zone_name,
 )
@@ -399,7 +400,11 @@ def assemble(fields: dict[str, str], location: tzinfo) -> datetime:
         ordinal = int(fields["j"])
         if ordinal > 365 + calendar.isleap(year):
             raise ValueError(f"{year} has no day {ordinal}")
-        reading = date(year, 1, 1) + timedelta(days=ordinal - 1)
+        try:
+            start = date(year, 1, 1)
+        except ValueError as error:
+            raise ValueError(field_refusal(error, year, 1, 1)) from None
+        reading = start + timedelta(days=ordinal - 1)
         month, day = reading.month, reading.day
     zone = location
     if "z" in fields:
@@ -409,13 +414,12 @@ def assemble(fields: dict[str, str], location: tzinfo) -> datetime:
         zone = timezone(timedelta(seconds=offset))
     elif "Z" in fields and fields["Z"].upper() in UTC_NAMES:
         zone = UTC
-    return datetime(
-        year,
-        month,
-        day,
-        hour,
-        int(fields.get("M", "0")),
-        int(fields.get("S", "0")),
-        int(fields.get("f", "0").ljust(6, "0")),
-        tzinfo=zone,
-    )
+    minute, second = int(fields.get("M", "0")), int(fields.get("S", "0"))
+    microsecond = int(fields.get("f", "0").ljust(6, "0"))
+    try:
+        return datetime(
+            year, month, day, hour, minute, second, microsecond, tzinfo=zone
+        )
+    except ValueError as error:
+        reason = field_refusal(error, year, month, day, hour, minute, second)
+        raise ValueError(reason) from None

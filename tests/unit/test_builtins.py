@@ -270,8 +270,33 @@ def test_a_field_left_out_is_zero_and_carries() -> None:
 
 def test_a_time_before_year_one_is_refused_rather_than_built() -> None:
     """What `time.time()` with nothing named would be."""
-    with pytest.raises(ExpressionError, match=r"time\(\)"):
+    with pytest.raises(ExpressionError, match=r"time\(\): year -1 is outside"):
         TIME.members["time"]()
+
+
+@pytest.mark.parametrize(
+    ("year", "month", "day", "hour", "location"),
+    [
+        (9999, 12, 31, 23, "America/Los_Angeles"),
+        (1, 1, 1, 0, "Asia/Tokyo"),
+        (9999, 12, 32, 0, "UTC"),
+    ],
+)
+def test_a_time_off_either_end_of_the_calendar_in_utc_is_refused(
+    year: int, month: int, day: int, hour: int, location: str
+) -> None:
+    """In the calendar where it is told, perhaps, but not where it is held."""
+    with pytest.raises(ExpressionError, match=r"time\(\): it is outside"):
+        TIME.members["time"](
+            year=year, month=month, day=day, hour=hour, location=location
+        )
+
+
+def test_the_last_moment_there_is_is_still_built() -> None:
+    made = TIME.members["time"](
+        year=9999, month=12, day=31, hour=23, minute=59, second=59
+    )
+    assert made.format("%Y-%m-%d %H:%M:%S") == "9999-12-31 23:59:59"
 
 
 def test_a_time_is_built_in_the_location_it_is_given() -> None:
@@ -391,7 +416,7 @@ def test_parse_time_no_longer_reads_a_go_layout() -> None:
 def test_parse_time_refuses_a_time_its_offset_moves_off_the_calendar(
     text: str, spec: str | None
 ) -> None:
-    """In the calendar where it is written, but not in UTC, where it is held."""
+    """In the calendar where it is written, not in UTC, where it is held."""
     with pytest.raises(ExpressionError, match="outside the years 1 to 9999"):
         TIME.members["parse_time"](text, spec)
 
