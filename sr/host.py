@@ -25,9 +25,10 @@ import dataclasses
 import decimal
 import keyword
 import numbers
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
+from functools import partial
 from types import ModuleType
 from typing import Any
 from uuid import UUID
@@ -35,6 +36,7 @@ from uuid import UUID
 from sr.errors import BadValue
 from sr.expr.builtins import GLOBALS, PREDEFINED
 from sr.expr.values import (
+    CALLABLE_NAMES,
     Decimal,
     Duration,
     FrozenDict,
@@ -69,10 +71,15 @@ SCALARS = (bool, int, float, Decimal, Time, Duration)
 # Python's limit on recursion.
 DEEPEST = 100
 
-# This engine's own containers and callables, which a program's function
-# may return and which stay as they are.  `host_value` would make a dict
-# a record and refuse a set, and would copy a list or a record it need not.
-KEPT = (bytes, Record, FrozenList, FrozenDict, Set, Namespace, Function)
+# What a program's function may return, or a module hold, besides what
+# a record may: values that hold none of the program's.  A record does
+# not hold bytes or a function, but a template may pass either to one.
+KEPT = (bytes, Function)
+
+# This engine's containers that `host_value` would not keep, as it
+# makes a dict a record and refuses a set and a module.  A result
+# is one of them still, with what it holds converted.
+WALKED = (FrozenDict, Set, Namespace)
 
 
 def fields_of(row: Any) -> dict[Any, Any] | None:
@@ -201,7 +208,9 @@ def unread(value: Any) -> str:
     return ""
 
 
-def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
+def host_value(
+    value: Any, within: frozenset[int] = frozenset(), *, returned: bool = False
+) -> Any:
     """Return a value a host program gave as this engine holds it.
 
     JSON's scalars are this engine's already, and so are its decimal,
@@ -236,6 +245,9 @@ def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
         within: The containers the value sits in, by identity,
             so that one that contains itself is refused
             rather than followed for ever.
+        returned: Whether the value is what a program's function
+            returned, or a module's constant, which may also
+            be one of this engine's own: see :func:`host_result`.
 
     Raises:
         BadValue: The value has no counterpart here, a name in it
@@ -243,8 +255,10 @@ def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
             or reading its fields raised.
 
     """
+    if returned and (isinstance(value, KEPT) or engine_callable(value)):
+        return value
     if isinstance(value, Enum):
-        return host_value(value.value, within)
+        return host_value(value.value, within, returned=returned)
     if value is None or type(value) in SCALARS:
         return value
     if isinstance(value, str):
@@ -280,16 +294,20 @@ def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
     if len(within) >= DEEPEST:
         raise BadValue(f"nested more than {DEEPEST} deep")
     inside = within | {id(value)}
+    if returned and isinstance(value, WALKED):
+        return walked(value, inside)
     fields = fields_of(value)
     if fields is not None:
-        return Record(named(fields, inside))
+        return Record(named(fields, inside, returned=returned))
     if isinstance(value, list | tuple | FrozenList):
-        return FrozenList(host_value(item, inside) for item in value)
+        return FrozenList(host_value(item, inside, returned=returned) for item in value)
     got = host_type(value) + unread(value)
     raise BadValue(f"want a value a record can hold, got {got}")
 
 
-def named(fields: Mapping[Any, Any], within: frozenset[int]) -> dict[str, Any]:
+def named(
+    fields: Mapping[Any, Any], within: frozenset[int], *, returned: bool = False
+) -> dict[str, Any]:
     """Return the fields of a value a row holds as a record's, converted.
 
     A refusal names no field here: :func:`record_given` names the row's
@@ -298,6 +316,8 @@ def named(fields: Mapping[Any, Any], within: frozenset[int]) -> dict[str, Any]:
     Args:
         fields: The fields, by name.
         within: The containers they sit in, by identity.
+        returned: Whether they are in a function's result,
+            as :func:`host_value` takes it.
 
     Raises:
         BadValue: A name is not a string, or a value is refused,
@@ -306,8 +326,88 @@ def named(fields: Mapping[Any, Any], within: frozenset[int]) -> dict[str, Any]:
     """
     found: dict[str, Any] = {}
     for key, value in fields.items():
-        found[name_of(key)] = host_value(value, within)
+        found[name_of(key)] = host_value(value, within, returned=returned)
     return found
+
+
+def engine_callable(value: Any) -> bool:
+    """Return whether a value is a builtin or a method a template can reach.
+
+    The language's own callables are Python functions, listed in
+    :data:`~sr.expr.values.CALLABLE_NAMES`, and a method is one of them
+    with its receiver bound by a :class:`~functools.partial`.
+
+    Args:
+        value: The value.
+
+    """
+    if isinstance(value, partial):
+        value = value.func
+    if not callable(value):
+        return False
+    try:
+        return value in CALLABLE_NAMES
+    except TypeError:
+        # A callable object that defines equality and not a hash.
+        return False
+
+
+def walked(
+    value: FrozenDict | Set | Namespace, within: frozenset[int]
+) -> FrozenDict | Set | Namespace:
+    """Return one of this engine's containers with what it holds converted.
+
+    It is the container itself where nothing in it changed,
+    which is what one a template passed holds, so that a module
+    the function hands back is still the module.
+
+    Args:
+        value: The container, from a function's result.
+        within: The containers it sits in, itself included.
+
+    Raises:
+        BadValue: Something in it is refused, as :func:`host_value`
+            refuses a function's result.
+
+    """
+    if isinstance(value, FrozenDict):
+        keys = converted(value.keys(), within)
+        items = converted(value.values(), within)
+        if unchanged(keys, value.keys()) and unchanged(items, value.values()):
+            return value
+        return FrozenDict(zip(keys, items, strict=True))
+    if isinstance(value, Set):
+        items = converted(value, within)
+        return value if unchanged(items, value) else Set(items, frozen=value.frozen)
+    members = converted(value.members.values(), within)
+    if unchanged(members, value.members.values()):
+        return value
+    return Namespace(value.name, dict(zip(value.members, members, strict=True)))
+
+
+def converted(values: Iterable[Any], within: frozenset[int]) -> list[Any]:
+    """Return what a container of a function's result holds, converted.
+
+    Args:
+        values: The contents, in order.
+        within: The containers they sit in.
+
+    Raises:
+        BadValue: One of them is refused.
+
+    """
+    return [host_value(value, within, returned=True) for value in values]
+
+
+def unchanged(after: Iterable[Any], before: Iterable[Any]) -> bool:
+    """Return whether converting a container's contents changed none of them.
+
+    Args:
+        after: The contents as converted, in order.
+        before: The contents as they were, in the same order.
+
+    """
+    return all(one is other for one, other in zip(after, before, strict=True))
 
 
 def name_of(key: Any) -> str:
@@ -443,9 +543,15 @@ def host_member(module: str, member: Any, value: Any) -> Any:
 def host_result(value: Any) -> Any:
     """Return a function's result or a constant as the language holds it.
 
-    This engine's own containers and callables stay as they are.
-    Anything else is converted by :func:`host_value`,
-    as a record's value from :func:`sr.api.build_records` is.
+    It is converted by :func:`host_value`, as a record's value
+    from :func:`sr.api.build_records` is, and at every depth,
+    so that none of the program's objects enters an expression
+    inside one of this engine's containers either.  Three things
+    a record could not hold may be in it, since a template may
+    pass them to the function: bytes, a function, and a module.
+    A dict and a set of the engine's stay a dict and a set,
+    where :func:`host_value` would make the first a record
+    and refuse the second.
 
     Args:
         value: What the function returned, or a module's constant.
@@ -454,6 +560,4 @@ def host_result(value: Any) -> Any:
         BadValue: The value has no counterpart here.
 
     """
-    if isinstance(value, KEPT):
-        return value
-    return host_value(value)
+    return host_value(value, returned=True)

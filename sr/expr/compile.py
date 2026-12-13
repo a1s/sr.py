@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from sr.errors import ExpressionError
-from sr.expr.builtins import GLOBALS, getattr_, getitem_, getslice_, mod_
+from sr.expr.builtins import GLOBALS, PREDEFINED, getattr_, getitem_, getslice_, mod_
 from sr.expr.literals import Lexed, lex
 from sr.expr.values import Function, Namespace
 
@@ -605,6 +605,11 @@ def runtime_with(modules: Mapping[str, Namespace]) -> dict[str, Any]:
     and not a name that evaluation looks up in the environment.
     With no modules, this returns :data:`RUNTIME` itself.
 
+    The names every expression has are the globals and the predefined
+    variables.  A module named like a global would replace it, and one
+    named like a predefined variable would stop being a free name,
+    so that the expression read the module rather than the variable.
+
     Args:
         modules: The modules, by name.
 
@@ -614,9 +619,9 @@ def runtime_with(modules: Mapping[str, Namespace]) -> dict[str, Any]:
     """
     if not modules:
         return RUNTIME
-    taken = sorted(RUNTIME.keys() & modules.keys())
-    if taken:
-        raise ValueError(f"{taken[0]!r} is a name every expression has already")
+    for name in modules:
+        if name in RUNTIME or name in PREDEFINED:
+            raise ValueError(f"{name!r} is a name every expression has already")
     return {**RUNTIME, **modules}
 
 

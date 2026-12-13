@@ -912,9 +912,10 @@ is an identifier that is not a keyword. A name that breaks a rule is
 a `ValueError` from the load, and a name that is not a string,
 or a module that is not a mapping, is a `TypeError`. Either is raised
 before any file is read, since the mistake is the program's rather
-than the template's. A `parameter`, `variable`, or group whose name
-matches a module's is a [validation](#validation) error instead,
-since that one names the declaration in the template.
+than the template's. A `parameter` or `variable` named like a module,
+or a group whose `_COUNT` or `_PAGE_NUMBER` name is a module's,
+is a [validation](#validation) error instead, since that one names
+the declaration in the template.
 
 **Constants** are converted when the template loads, as
 a [record's values](#records-from-the-library) are: a tuple becomes
@@ -932,8 +933,11 @@ the arguments the expression passes, and no other name the
 expression could read. For the engine's own rules, `sr.expr`
 exports `truthy`, `format_value`, `apply_format`, and `type_name`.
 
-What a function returns is converted as a record's values are.
-The engine's own values pass as they are, and so does `bytes`.
+What a function returns is converted as a record's values are,
+including what is inside the engine's own records and lists.
+A function, a builtin, a module, a set, or bytes that the template
+passed the function comes back as it was. A dict becomes a record,
+as it does in a record's values, even one the template passed.
 A result with no counterpart is an error that names the function,
 and so is an exception the function raises. Either stops the build
 with an error naming the node, the property, and the record,
@@ -2327,10 +2331,11 @@ Validation runs once, at load, before any data is read. It checks:
 - No `parameter`, `variable`, or `group` name collides with a
   [predefined name](expressions.md#predefined-variables), a module, or a builtin,
   since resolution puts those first and the declaration would be unreachable.
-  Nor does one collide with an
-  [application module](#modules-from-the-library) the load was given.
   For a `group` the derived names count too: a group may not be called `PAGE`
   or `DATA`, because `PAGE_COUNT` and `DATA_COUNT` already exist.
+  The [application modules](#modules-from-the-library) the load was given
+  count as well: a `parameter` or `variable` may not be named like one,
+  and a group may not derive the name of one.
 - Every `style font=` names a defined `font`.
 - Every `itergrp` / `resetgrp` names a defined `group`, and every `evaltime` names
   `report`, `page`, `column`, or a defined group.

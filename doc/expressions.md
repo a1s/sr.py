@@ -667,9 +667,11 @@ A result with no counterpart is an error naming the function:
 
 A template that uses a module its load was not given fails where
 the expression is evaluated, with `undefined: units`, as it would
-for any unknown name. A `parameter`, a `variable`, or a group whose
-name matches a module's is refused when the template loads,
-since the module would hide it. A record field with a module's name
+for any unknown name. A `parameter` or a `variable` named like
+a module is refused when the template loads, since the module would
+hide it, and so is a group whose `_COUNT` or `_PAGE_NUMBER` name
+is a module's. A group's own name is not one an expression reads,
+so a group may be named like a module. A record field with a module's name
 is shadowed, as one named `math` is, and stays reachable as `THIS.units`.
 
 ## Strings

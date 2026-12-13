@@ -21,7 +21,15 @@ import pytest
 
 from sr.api import Options, build_records
 from sr.errors import BuildError, ExpressionError
-from sr.expr import FrozenDict, Namespace, Set, compile_expression, runtime_with
+from sr.expr import (
+    FrozenDict,
+    FrozenList,
+    Namespace,
+    Record,
+    Set,
+    compile_expression,
+    runtime_with,
+)
 from sr.expr.compile import RUNTIME
 from sr.host import host_modules
 from sr.printout.model import Page, Text
@@ -490,6 +498,77 @@ def test_a_module_may_be_passed_to_a_function() -> None:
     assert evaluated("m.name(math)", modules) == "math"
 
 
+EXACT = decimal.Decimal("1.5")
+
+
+@pytest.mark.parametrize(
+    ("source", "returned"),
+    [
+        ("m.give().x", Record({"x": EXACT})),
+        ("m.give()[0].x", FrozenList([Record({"x": EXACT})])),
+        ("m.give()[0].x", [Record({"x": EXACT})]),
+        ("m.give()['x']", FrozenDict({"x": EXACT})),
+        ("list(m.give())[0]", Set([EXACT])),
+        ("m.give().x", Namespace("inner", {"x": EXACT})),
+        ("m.give().x.y", Record({"x": Record({"y": EXACT})})),
+    ],
+    ids=["record", "frozen-list", "list", "dict", "set", "module", "nested"],
+)
+def test_what_an_engine_container_holds_is_converted_too(
+    source: str, returned: Any
+) -> None:
+    modules = {"m": {"give": lambda: returned}}
+    assert evaluated(f"type({source})", modules) == "decimal"
+    assert evaluated(f"str({source} + 1)", modules) == "2.5"
+
+
+def test_an_engine_dict_and_set_keep_their_types_when_converted() -> None:
+    modules = {
+        "m": {
+            "pairs": lambda: FrozenDict({EXACT: 1}),
+            "items": lambda: Set([EXACT]),
+        }
+    }
+    assert evaluated("type(m.pairs())", modules) == "dict"
+    assert evaluated("type(list(m.pairs())[0])", modules) == "decimal"
+    assert evaluated("type(m.items())", modules) == "set"
+
+
+@pytest.mark.parametrize(
+    ("source", "answer"),
+    [
+        ("m.same(math) == math", True),
+        ("m.same(math).floor(2.5)", 2),
+        ("m.same([len])[0]('abc')", 3),
+        ("m.same('ab'.upper)()", "AB"),
+        ("m.same(lambda: 4)()", 4),
+        ("type(m.same(set([1])))", "set"),
+        ("m.same(b'raw') == b'raw'", True),
+    ],
+)
+def test_a_value_a_template_passed_comes_back_as_it_was(
+    source: str, answer: Any
+) -> None:
+    modules = {"m": {"same": lambda value: value}}
+    assert evaluated(source, modules) == answer
+
+
+@pytest.mark.parametrize(
+    "returned",
+    [
+        lambda: [print],
+        lambda: Record({"f": print}),
+        lambda: Namespace("raw", {"f": print}),
+        lambda: FrozenDict({"x": {1, 2}}),
+    ],
+    ids=["list", "record", "module", "dict"],
+)
+def test_a_program_s_object_inside_a_container_is_refused(returned: Any) -> None:
+    modules = {"m": {"give": returned}}
+    with pytest.raises(ExpressionError, match=r"^result of m\.give: want a value"):
+        evaluated("m.give()", modules)
+
+
 # -- the load ---------------------------------------------------------------
 
 
@@ -577,9 +656,10 @@ def test_the_load_options_still_hash() -> None:
     assert LoadOptions(modules=UNITS) != LoadOptions()
 
 
-def test_runtime_with_refuses_a_name_every_expression_has() -> None:
-    with pytest.raises(ValueError, match="'math' is a name every expression"):
-        runtime_with({"math": Namespace("math", {})})
+@pytest.mark.parametrize("name", ["math", "len", "PAGE_NUMBER", "THIS", "FINAL"])
+def test_runtime_with_refuses_a_name_every_expression_has(name: str) -> None:
+    with pytest.raises(ValueError, match=f"'{name}' is a name every expression"):
+        runtime_with({name: Namespace(name, {})})
 
 
 def test_a_load_with_no_modules_compiles_against_the_shared_runtime() -> None:
@@ -630,6 +710,17 @@ def test_a_group_deriving_a_module_s_name_is_a_load_error(tmp_path: Path) -> Non
     loaded = loaded_with(tmp_path, bands, modules)
     said = "a group named 'g' derives 'g_COUNT', which is an application module"
     assert [one.message for one in loaded.errors] == [said]
+
+
+def test_a_group_may_be_named_like_a_module(tmp_path: Path) -> None:
+    """Its own name is not one an expression reads, unlike its derived ones."""
+    bands = """
+    group "units" expr="1" {
+      title height=6 { field expr="units.DEFAULT" left=0 top=0 height=6 }
+      detail height=6 { field expr="type(units)" left=0 top=0 height=6 }
+    }
+"""
+    assert printed(tmp_path, bands) == [["lb", "module"]]
 
 
 def test_an_embedded_layout_s_parameter_named_like_a_module_is_refused(
