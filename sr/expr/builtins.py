@@ -6,7 +6,7 @@ a compiled expression runs in.
 * **The globals.**  doc/expressions.md#modules-and-builtins lists
   the Starlark builtins the dialect keeps, the `math`, `time`,
   and `regex` modules, and the four names the engine predeclares:
-  `format`, `strftime`, `decimal` and `quantize`.  Nothing else
+  `format`, `strftime`, `decimal`, and `quantize`.  Nothing else
   is reachable: a compiled expression is given this table and
   an empty ``__builtins__``, so ``open`` and ``__import__``
   are not names that fail, they are names that were never there.

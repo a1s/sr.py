@@ -1357,7 +1357,7 @@ grammar, and refuses what either library cannot do or would read \
 another way.  The reference builds none of these templates, since \
 `regex` is not a name it has.  The two checks agree on each of them: \
 this engine checks a pattern when the function runs, not at load, \
-and the reference's check does not resolve names.  The sixteen \
+and the reference's check does not resolve names.  The seventeen \
 `probe/expressions/regex-refuses-*` are not listed either: both \
 engines refuse those templates, which is their answer, and each one \
 holds a construct Go's `regexp` takes, so the reference's module must \

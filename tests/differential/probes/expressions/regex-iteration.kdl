@@ -15,7 +15,7 @@ report name="expressions/regex-iteration" {
     detail height=160 {
       field expr=#"repr(regex.extract_all('x*', 'abxd'))"#      left=0 top=0 width=400 height=12 stretch=#true  // ["", "", "x", ""]
       field expr=#"repr(regex.extract_all('a|', 'aa'))"#        left=0 top=20 width=400 height=12 stretch=#true  // ["a", "a"]: two, not three
-      field expr=#"repr(regex.extract_all('(?:a|)*', 'aab'))"#  left=0 top=40 width=400 height=12 stretch=#true  // ["aa", ""]
+      field expr=#"repr(regex.extract_all('a*', 'aab'))"#       left=0 top=40 width=400 height=12 stretch=#true  // ["aa", ""]
       field expr=#"repr(regex.extract_all('', '\u0160a'))"#     left=0 top=60 width=400 height=12 stretch=#true  // ["", "", ""]: per character
       field expr=#"repr(regex.extract_all(r'\b', 'ab cd'))"#    left=0 top=80 width=400 height=12 stretch=#true  // ["", "", "", ""]
       field expr=#"repr(regex.extract_all('(?m)^', 'a\nb\n'))"# left=0 top=100 width=400 height=12 stretch=#true  // ["", "", ""]

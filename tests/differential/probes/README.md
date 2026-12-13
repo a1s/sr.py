@@ -392,6 +392,7 @@ the reference gave, and names the section of `doc/` that answer became.
 | `expressions/regex-refuses-middle-dash` | a `-` between two ranges |
 | `expressions/regex-refuses-twice-named` | two groups with one name |
 | `expressions/regex-refuses-repeated-flags` | a repetition right after a flag group |
+| `expressions/regex-refuses-empty-loop` | a loop whose body can match empty text |
 | `expressions/regex-refuses-empty-flags` | a flag group with no flag |
 | `expressions/regex-refuses-bare-brace` | a `{` that does not begin a count |
 | `expressions/regex-refuses-deep-nesting` | groups nested 101 deep |
@@ -574,13 +575,16 @@ describes and `regex-module` registers until the reference has one.
 Ten probes ask what its functions answer, each about one part of
 the dialect: the meanings that do not vary, flags, classes, folding,
 the shape of a match, empty matches, splitting, replacements, escaping,
-and the limits. Sixteen more, the `expressions/regex-refuses-*`,
+and the limits. Seventeen more, the `expressions/regex-refuses-*`,
 each hold one construct the dialect refuses and Go's `regexp` takes,
 so that the reference's module has to refuse it itself. Both engines
-refuse all sixteen today, the reference since `regex` is not a name
+refuse all seventeen today, the reference since `regex` is not a name
 it has, so they say `!refused`, and each will still be answered
 once the reference reads the pattern. A construct both libraries
 refuse has no probe; tests/unit/test_regex.py holds this engine to it.
+Until the reference has the module, no probe checks this engine's
+answers against Go's, so tests/unit/test_regex_against_go.py checks
+them against answers recorded from Go's `regexp` itself.
 
 The CBOR encoding is compared over a part of the corpus, in
 [test_cbor.py](../test_cbor.py), and agrees wherever the NDJSON does,

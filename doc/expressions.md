@@ -524,7 +524,7 @@ function, the pattern, and where in it the trouble starts.
 | `\d` `\D` | an ASCII digit, and anything else |
 | `\s` `\S` | tab, newline, form feed, carriage return, or space, and anything else |
 | `\w` `\W` | an ASCII letter, digit, or underscore, and anything else |
-| `\p{..}` `\P{..}` | a character in a Unicode general category, such as `L`, `Lu`, `LC`, or `Cn`, and anything else; `C` holds `Cn`, the unassigned code points |
+| `\p{..}` `\P{..}` | a character in a Unicode general category, such as `L`, `Lu`, `LC`, or `Cn`, and anything else; `C` holds `Cn`, the unassigned code points, `Any` is every character, and a `^` before the name complements it, so `\p{^L}` is `\P{L}` |
 | `^` `$` | the start and the end of the text; with the `m` flag, of a line |
 | `\A` `\z` | the start and the end of the text, whatever the flags |
 | `\b` `\B` | an ASCII word boundary, and anything else |
@@ -580,8 +580,10 @@ A pattern may not hold:
 - `\Q...\E`, for which `regex.escape` gives the pattern;
 - a POSIX class such as `[[:alpha:]]`, or any other `[` inside a class
   that is not escaped;
-- `\pL` without braces, which is written `\p{L}`, or a script,
-  `\p{Greek}`;
+- `\pL` without braces, which is written `\p{L}`, or any name
+  but a category's short name and `Any`: a script, `\p{Greek}`,
+  a long name, `\p{Letter}`, a short name in another case, `\p{lu}`,
+  `\p{ASCII}`, or `\p{Assigned}`;
 - `\u`, `\U`, or `\N{...}`, for which `\x{...}` is the spelling,
   an octal escape such as `\101` or `\0`, or `\Z`, which is written `\z`;
 - `\G`, `\C`, `\e`, or a backslash before any other letter or digit
@@ -592,6 +594,13 @@ A pattern may not hold:
   or a `-` inside a class that is not first or last;
 - two groups with one name;
 - a repetition right after a flag group, as in `a(?i)+`;
+- a part that can match empty text, under a repetition that may
+  repeat it more than once, as in `(a*)+`, `(?:\d*|[a-z])+`,
+  `(a?){2}`, or `\b+`. Python's `re` ends such a loop at the first
+  turn that matches empty and Go's `regexp` does not, so the two would
+  match different text. Write the part so that it needs a character,
+  as `(?:\d+|[a-z])+` or `[\da-z]+`. A `?` or a `{0,1}` may still
+  follow such a part;
 - a count above 1000, or counts along nested repetitions whose product
   is above 1000, where a range counts its upper bound, `{n,}` counts `n`,
   and `*`, `+`, and `?` do not count, so `(a{10}){100}` is taken and

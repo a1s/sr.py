@@ -30,6 +30,9 @@ MU = chr(0x3BC)
 S_CARON = chr(0x161)
 CAPITAL_S_CARON = chr(0x160)
 
+# The refusal of a loop whose body can match empty text.
+EMPTY_LOOP = "a part that can match empty text cannot be repeated"
+
 
 def refusal(pattern: str) -> regex.PatternError:
     """Return why the dialect refuses a pattern, failing if it does not.
@@ -91,7 +94,11 @@ def matches(pattern: str, text: str) -> list[tuple[str, int, int]]:
         (r"[[:alpha:]]", "a [ inside a class", 1),
         (r"[a[]", "a [ inside a class", 2),
         (r"\pL", "written in braces", 0),
-        (r"\p{Greek}", "scripts are not available", 0),
+        (r"\p{Greek}", "no general category 'Greek'", 0),
+        (r"\p{Letter}", "takes a short name", 0),
+        (r"\p{lu}", "takes a short name", 0),
+        (r"\p{^}", "no general category ''", 0),
+        (r"\p{^^L}", "no general category '^L'", 0),
         (r"\p{Cn", "missing } after a category", 0),
         (BACKSLASH + "u0041", "write \\x{...}", 0),
         (r"\U00000041", "write \\x{...}", 0),
@@ -128,6 +135,18 @@ def matches(pattern: str, text: str) -> list[tuple[str, int, int]]:
         (r"\x{D800}", "surrogate", 0),
         (r"\xG1", "two hex digits", 0),
         (r"\x{}", "needs hex digits", 0),
+        (r"(?:\d*|[a-z])+", EMPTY_LOOP, 13),
+        (r"(?:x?|y)*", EMPTY_LOOP, 8),
+        (r"(\d*)+", EMPTY_LOOP, 5),
+        (r"(a*)+b", EMPTY_LOOP, 4),
+        (r"(a*){0,2}b", EMPTY_LOOP, 4),
+        (r"(a*){2}", EMPTY_LOOP, 4),
+        (r"(?:a?b?)+?", EMPTY_LOOP, 8),
+        (r"(?:)*", EMPTY_LOOP, 4),
+        (r"(|a)+", EMPTY_LOOP, 4),
+        (r"(?:a{0}){3}", EMPTY_LOOP, 8),
+        (r"\b+", EMPTY_LOOP, 2),
+        (r"^{2}", EMPTY_LOOP, 1),
     ],
 )
 def test_a_refused_construct_says_what_and_where(
@@ -148,7 +167,7 @@ def test_a_refused_construct_says_what_and_where(
         "((a{10}){10}){10}",
         "a{1000}b{1000}",
         "(a{1000}|b{1000})",
-        "(a*){1000}",
+        "(a*b){1000}",
         "(a+){1000}",
         "(a{400,}){2}",
         "(" * 100 + ")" * 100,
@@ -210,8 +229,15 @@ def test_a_refusal_is_cached_like_a_pattern() -> None:
         (r"\p{Sc}", chr(0x20AC)),
         (r"\P{L}", "1"),
         (r"(?P<year>\d{4})-(?<month>\d\d)", "2005-05"),
-        ("(?:)*()*(|)", ""),
-        (r"^{2}\b+a\B*$?", "a"),
+        ("(?:)?()?(|)", ""),
+        (r"^?\b?a\B{0,1}$?", "a"),
+        (r"(?:\d+,)*\d+", "1,2,3"),
+        (r"(\w+\s*)*", "ab cd"),
+        (r"(?:a*b)+", "aabb"),
+        (r"(?:a?){1}", "a"),
+        (r"\p{^L}\P{^L}", "1a"),
+        (r"[\p{^L}]", "1"),
+        (r"\p{Any}", "\n"),
         (r"(?i:a)(?-i)b(?s:.)", "Ab\n"),
     ],
 )
@@ -373,7 +399,7 @@ def test_each_fold_group_is_closed_and_disjoint() -> None:
         ("|a", "aa", [("", 0, 0), ("", 1, 1), ("", 2, 2)]),
         ("a|", "aa", [("a", 0, 1), ("a", 1, 2)]),
         ("a*?", "aa", [("", 0, 0), ("", 1, 1), ("", 2, 2)]),
-        ("(?:a|)*", "aab", [("aa", 0, 2), ("", 3, 3)]),
+        ("a*", "aab", [("aa", 0, 2), ("", 3, 3)]),
         ("", CAPITAL_S_CARON + "a", [("", 0, 0), ("", 1, 1), ("", 2, 2)]),
         ("(?m)^", "a\nb\n", [("", 0, 0), ("", 2, 2), ("", 4, 4)]),
         ("(?m)$", "a\nb\n", [("", 1, 1), ("", 3, 3), ("", 4, 4)]),
@@ -402,7 +428,7 @@ def test_matches_follow_gos_rule_for_empty_ones(
         (r"x*", "ab", ""),
         (r"(\d+)kg", "5kg", "5"),
         ("(a)|b", "b", None),
-        ("(a*)*", "b", ""),
+        ("(a*)?", "b", ""),
         ("(a|b)*", "ab", "b"),
         ("(a+)(b+)?", "aac", ("aa", None)),
         ("(a|ab)(c|bcd)(d*)", "abcd", ("a", "bcd", "")),

@@ -10,9 +10,11 @@ the answer is Go's.  Three steps:
    a character under ``i`` is already the set of its fold group, ``.``
    under ``s`` is every character, and ``$`` under ``m`` is a line end.
 2. **Translate** the tree into a Python ``re`` pattern that uses
-   nothing whose meaning depends on a flag or on the Python version:
+   nothing whose meaning depends on a flag or on ``re``'s own tables:
    classes of explicit code points rather than ``\w`` or ``IGNORECASE``,
-   and ``\A`` and ``\Z`` rather than ``^`` and ``$``.
+   and ``\A`` and ``\Z`` rather than ``^`` and ``$``.  The code points
+   of a category or a fold group come from the interpreter's Unicode
+   database, so they follow its Unicode version, as the doc says.
 3. **Match** with ``re``, walking the text by the dialect's own rule
    for empty matches, which is Go's, rather than ``finditer``'s.
 
@@ -26,7 +28,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache, lru_cache
@@ -195,18 +197,6 @@ def complement(ranges: Ranges) -> Ranges:
     return normalized(gaps)
 
 
-def contains(ranges: Ranges, point: int) -> bool:
-    """Report whether a code point is in a set of ranges.
-
-    Args:
-        ranges: Normalized ranges.
-        point: The code point.
-
-    """
-    index = bisect_right(ranges, (point, LAST + 1)) - 1
-    return index >= 0 and ranges[index][0] <= point <= ranges[index][1]
-
-
 ALL: Final = normalized([(0, LAST)])
 NOT_NEWLINE: Final = complement(((0x0A, 0x0A),))
 
@@ -245,6 +235,18 @@ def fold_groups() -> tuple[tuple[int, ...], ...]:
     return tuple(tuple(group) for group in targets.values() if len(group) > 1)
 
 
+@cache
+def fold_index() -> tuple[tuple[int, ...], Mapping[int, tuple[int, ...]]]:
+    """Return every code point that folds with another, and its group.
+
+    The code points come sorted, so that the ones inside a range
+    are found by bisection rather than by a scan of every group.
+
+    """
+    groups = {point: group for group in fold_groups() for point in group}
+    return tuple(sorted(groups)), groups
+
+
 def fold_closed(ranges: Ranges) -> Ranges:
     """Return a set with every code point that folds with one in it.
 
@@ -252,12 +254,13 @@ def fold_closed(ranges: Ranges) -> Ranges:
         ranges: Normalized ranges.
 
     """
-    extra = [
-        (member, member)
-        for group in fold_groups()
-        if any(contains(ranges, point) for point in group)
-        for member in group
-    ]
+    points, groups = fold_index()
+    extra: list[tuple[int, int]] = []
+    for low, high in ranges:
+        first = bisect_left(points, low)
+        last = bisect_right(points, high)
+        for point in points[first:last]:
+            extra.extend((member, member) for member in groups[point])
     if not extra:
         return ranges
     return normalized((*ranges, *extra))
@@ -430,6 +433,30 @@ def weight(node: Node) -> int:
     if isinstance(node, Choice):
         return max(weight(option) for option in node.options)
     return 1
+
+
+def nullable(node: Node) -> bool:
+    """Report whether a part of the tree can match empty text.
+
+    A loop whose body can match empty is where ``re`` and Go part ways:
+    ``re`` stops repeating once a turn matches empty, Go does not, and
+    the two then capture different text or end the match elsewhere.
+
+    Args:
+        node: The part of the tree.
+
+    """
+    if isinstance(node, Chars):
+        return False
+    if isinstance(node, Anchor):
+        return True
+    if isinstance(node, Group):
+        return nullable(node.body)
+    if isinstance(node, Sequence):
+        return all(nullable(item) for item in node.items)
+    if isinstance(node, Choice):
+        return any(nullable(option) for option in node.options)
+    return node.low == 0 or nullable(node.body)
 
 
 # -------- the parser --------
@@ -634,6 +661,10 @@ class Parser:
     def repetition(self, atom: Node, start: int) -> Node:
         """Read the repetition after an atom, if there is one.
 
+        An atom that can match empty text may repeat at most once,
+        as with ``?`` or ``{0,1}``.  Past that, ``re`` and Go give
+        different answers, as :func:`nullable` says.
+
         Args:
             atom: The atom just read.
             start: Where the atom began.
@@ -657,6 +688,13 @@ class Parser:
         if counted and weight(repeated) > MOST_COUNT:
             raise PatternError(
                 "nested repetition counts multiply past 1000",
+                at,
+            )
+        if (high is None or high > 1) and nullable(atom):
+            raise PatternError(
+                "a part that can match empty text cannot be repeated"
+                " more than once; write it to need a character,"
+                " as (?:a+|b)* rather than (?:a*|b)*",
                 at,
             )
         if self.peek() in ("*", "+", "?", "{"):
@@ -809,7 +847,8 @@ class Parser:
         if char in "dDsSwW":
             return item_set(PERL_CLASSES[char.lower()], char.isupper(), flags)
         if char in "pP":
-            return item_set(self.category(start), char == "P", flags)
+            ranges, caret = self.category(start)
+            return item_set(ranges, (char == "P") != caret, flags)
         if char in CONTROL_ESCAPES:
             return CONTROL_ESCAPES[char]
         if char == "x":
@@ -829,11 +868,17 @@ class Parser:
             )
         raise PatternError(f"\\{char} is not available", start)
 
-    def category(self, start: int) -> Ranges:
+    def category(self, start: int) -> tuple[Ranges, bool]:
         r"""Read the ``{Name}`` of a ``\p`` or ``\P``.
+
+        The name is a general category's short name or ``Any``,
+        and a ``^`` before it complements it, as Go has it.
 
         Args:
             start: Where the backslash is.
+
+        Returns:
+            The category's code points, and whether a ``^`` came first.
 
         """
         if self.peek() != "{":
@@ -845,13 +890,17 @@ class Parser:
         if close < 0:
             raise PatternError("missing } after a category", start)
         name = self.pattern[self.position + 1 : close]
-        if name not in CATEGORIES:
+        caret = name.startswith("^")
+        if caret:
+            name = name[1:]
+        if name != "Any" and name not in CATEGORIES:
             raise PatternError(
-                f"no general category {name!r}; scripts are not available",
+                f"no general category {name!r}: \\p{{..}} takes"
+                " a short name, such as L or Lu, or Any",
                 start,
             )
         self.position = close + 1
-        return category_table()[name]
+        return (ALL if name == "Any" else category_table()[name]), caret
 
     def hex_escape(self, start: int) -> int:
         r"""Read the digits of a ``\x`` escape, past the ``x``.

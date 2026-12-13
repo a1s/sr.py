@@ -1,0 +1,690 @@
+{"go":"go1.26.1","kind":"version"}
+{"kind":"match","matches":[],"pattern":"a$","text":"a\n"}
+{"kind":"match","matches":[["a"]],"pattern":"a$","text":"a"}
+{"kind":"match","matches":[],"pattern":"a\\z","text":"a\n"}
+{"kind":"match","matches":[["a"]],"pattern":"(?m)a$","text":"a\n"}
+{"kind":"match","matches":[["a"]],"pattern":"(?m)a$","text":"b\na\nc"}
+{"kind":"match","matches":[],"pattern":"(?m)^b","text":"a\rb"}
+{"kind":"match","matches":[["b"]],"pattern":"(?m)^b","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":".","text":"\n"}
+{"kind":"match","matches":[["\r"]],"pattern":".","text":"\r"}
+{"kind":"match","matches":[["\n"]],"pattern":"(?s).","text":"\n"}
+{"kind":"match","matches":[],"pattern":"\\d","text":"٣"}
+{"kind":"match","matches":[["7"]],"pattern":"\\d","text":"7"}
+{"kind":"match","matches":[],"pattern":"\\s","text":"\u000b"}
+{"kind":"match","matches":[],"pattern":"\\s","text":" "}
+{"kind":"match","matches":[["\f"]],"pattern":"\\s","text":"\f"}
+{"kind":"match","matches":[["\t"],[" "]],"pattern":"\\s","text":"\t "}
+{"kind":"match","matches":[],"pattern":"\\w","text":"Š"}
+{"kind":"match","matches":[["_"]],"pattern":"\\w","text":"_"}
+{"kind":"match","matches":[[""],[""]],"pattern":"\\b","text":"aš"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"\\b","text":"ab cd"}
+{"kind":"match","matches":[[""]],"pattern":"\\B","text":"ab"}
+{"kind":"match","matches":[[""],[""]],"pattern":"\\B","text":" "}
+{"kind":"match","matches":[[""]],"pattern":"\\B","text":""}
+{"kind":"match","matches":[["K"]],"pattern":"(?i)k","text":"K"}
+{"kind":"match","matches":[["K"]],"pattern":"(?i)k","text":"K"}
+{"kind":"match","matches":[["ſ"]],"pattern":"(?i)s","text":"ſ"}
+{"kind":"match","matches":[],"pattern":"(?i)i","text":"ı"}
+{"kind":"match","matches":[],"pattern":"(?i)i","text":"İ"}
+{"kind":"match","matches":[["I"]],"pattern":"(?i)i","text":"I"}
+{"kind":"match","matches":[],"pattern":"(?i)ss","text":"ß"}
+{"kind":"match","matches":[["SS"]],"pattern":"(?i)ss","text":"SS"}
+{"kind":"match","matches":[["ẞ"]],"pattern":"(?i)ß","text":"ẞ"}
+{"kind":"match","matches":[["ς"]],"pattern":"(?i)σ","text":"ς"}
+{"kind":"match","matches":[["Σ"]],"pattern":"(?i)σ","text":"Σ"}
+{"kind":"match","matches":[["μ"]],"pattern":"(?i)µ","text":"μ"}
+{"kind":"match","matches":[["Μ"]],"pattern":"(?i)µ","text":"Μ"}
+{"kind":"match","matches":[],"pattern":"(?i)[^k]","text":"K"}
+{"kind":"match","matches":[],"pattern":"(?i)[^k]","text":"K"}
+{"kind":"match","matches":[["x"]],"pattern":"(?i)[^k]","text":"x"}
+{"kind":"match","matches":[],"pattern":"(?i)\\W","text":"k"}
+{"kind":"match","matches":[],"pattern":"(?i)\\W","text":"K"}
+{"kind":"match","matches":[["-"]],"pattern":"(?i)\\W","text":"-"}
+{"kind":"match","matches":[["K"]],"pattern":"(?i)[k-s]","text":"K"}
+{"kind":"match","matches":[["ſ"]],"pattern":"(?i)[k-s]","text":"ſ"}
+{"kind":"match","matches":[["S"]],"pattern":"(?i)[k-s]","text":"S"}
+{"kind":"match","matches":[["a"]],"pattern":"(?i)\\p{Lu}","text":"a"}
+{"kind":"match","matches":[],"pattern":"(?i)\\p{^Lu}","text":"a"}
+{"kind":"match","matches":[],"pattern":"(?i)\\p{^Lu}","text":"A"}
+{"kind":"match","matches":[["1"]],"pattern":"(?i)\\p{^Lu}","text":"1"}
+{"kind":"match","matches":[],"pattern":"(?i)\\P{Lu}","text":"a"}
+{"kind":"match","matches":[],"pattern":"(?i)\\P{Lu}","text":"A"}
+{"kind":"match","matches":[],"pattern":"(?i)[^\\p{Lu}]","text":"a"}
+{"kind":"match","matches":[["1"]],"pattern":"(?i)[^\\p{Lu}]","text":"1"}
+{"kind":"match","matches":[["aBd","aB"]],"pattern":"(a(?i)b|c)d","text":"aBd"}
+{"kind":"match","matches":[["Cd","C"]],"pattern":"(a(?i)b|c)d","text":"Cd"}
+{"kind":"match","matches":[],"pattern":"(a(?i)b|c)d","text":"cD"}
+{"kind":"match","matches":[],"pattern":"^(a(?i)b|c)d$","text":"cD"}
+{"kind":"match","matches":[["aBd","aB"]],"pattern":"^(a(?i)b|c)d$","text":"aBd"}
+{"kind":"match","matches":[["Ab\n"]],"pattern":"(?i:a)(?-i)b(?s:.)","text":"Ab\n"}
+{"kind":"match","matches":[],"pattern":"(?i:a)(?-i)b(?s:.)","text":"AB\n"}
+{"kind":"match","matches":[["a"]],"pattern":"(?im)^A$","text":"x\na\n"}
+{"kind":"match","matches":[["]"]],"pattern":"[]a]","text":"]"}
+{"kind":"match","matches":[["-"]],"pattern":"[a-]","text":"-"}
+{"kind":"match","matches":[["-"]],"pattern":"[\\w-]","text":"-"}
+{"kind":"match","matches":[["&"]],"pattern":"[a&&b]","text":"&"}
+{"kind":"match","matches":[["Š"]],"pattern":"\\p{L}","text":"Š"}
+{"kind":"match","matches":[],"pattern":"\\p{L}","text":"1"}
+{"kind":"match","matches":[],"pattern":"\\p{Ll}","text":"Š"}
+{"kind":"match","matches":[["ǅ"]],"pattern":"\\p{LC}","text":"ǅ"}
+{"kind":"match","matches":[["͸"]],"pattern":"\\p{Cn}","text":"͸"}
+{"kind":"match","matches":[["͸"]],"pattern":"\\p{C}","text":"͸"}
+{"kind":"match","matches":[["\u0000"]],"pattern":"\\p{C}","text":"\u0000"}
+{"kind":"match","matches":[[""]],"pattern":"\\p{Co}","text":""}
+{"kind":"match","matches":[["7٣"]],"pattern":"\\p{Nd}\\p{N}","text":"7٣"}
+{"kind":"match","matches":[[" "]],"pattern":"\\p{Zs}","text":" "}
+{"kind":"match","matches":[["€"]],"pattern":"\\p{Sc}","text":"€"}
+{"kind":"match","matches":[["1"]],"pattern":"\\p{^L}","text":"1"}
+{"kind":"match","matches":[],"pattern":"\\p{^L}","text":"a"}
+{"kind":"match","matches":[["a"]],"pattern":"\\P{^L}","text":"a"}
+{"kind":"match","matches":[],"pattern":"\\P{^L}","text":"1"}
+{"kind":"match","matches":[["\n"]],"pattern":"\\p{Any}","text":"\n"}
+{"kind":"match","matches":[],"pattern":"\\p{^Any}","text":"a"}
+{"kind":"match","matches":[["1"]],"pattern":"[\\p{^L}]","text":"1"}
+{"kind":"match","matches":[],"pattern":"[\\p{^L}]","text":"a"}
+{"kind":"match","matches":[["😀"]],"pattern":"\\x{1F600}","text":"😀"}
+{"kind":"match","matches":[["AB"]],"pattern":"\\x41\\x{42}","text":"AB"}
+{"kind":"match","matches":[["\u0007\f\t\n\r\u000b"]],"pattern":"\\a\\f\\t\\n\\r\\v","text":"\u0007\f\t\n\r\u000b"}
+{"kind":"match","matches":[[".+*?()|[]{}^$\\"]],"pattern":"\\.\\+\\*\\?\\(\\)\\|\\[\\]\\{\\}\\^\\$\\\\","text":".+*?()|[]{}^$\\"}
+{"kind":"match","matches":[[""],[""],["x"],[""]],"pattern":"x*","text":"abxd"}
+{"kind":"match","matches":[[""],["x"],[""]],"pattern":"x*","text":"axb"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"|a","text":"aa"}
+{"kind":"match","matches":[["a"],["a"]],"pattern":"a|","text":"aa"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"a*?","text":"aa"}
+{"kind":"match","matches":[["aa"],[""]],"pattern":"a*","text":"aab"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"","text":"Ša"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"(?m)^","text":"a\nb\n"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"(?m)$","text":"a\nb\n"}
+{"kind":"match","matches":[["a"]],"pattern":"^?\\b?a\\B{0,1}$?","text":"a"}
+{"kind":"match","matches":[["12"],["345"]],"pattern":"\\d+","text":"a12b345"}
+{"kind":"match","matches":[],"pattern":"\\d+","text":"ab"}
+{"kind":"match","matches":[["5kg","5"]],"pattern":"(\\d+)kg","text":"5kg"}
+{"kind":"match","matches":[["b",null]],"pattern":"(a)|b","text":"b"}
+{"kind":"match","matches":[["",""],["",""]],"pattern":"(a*)?","text":"b"}
+{"kind":"match","matches":[["ab","b"]],"pattern":"(a|b)*","text":"ab"}
+{"kind":"match","matches":[["aa","aa",null]],"pattern":"(a+)(b+)?","text":"aac"}
+{"kind":"match","matches":[["abcd","a","bcd",""]],"pattern":"(a|ab)(c|bcd)(d*)","text":"abcd"}
+{"kind":"match","matches":[["ab","b","a"]],"pattern":"((a)|b)+","text":"ab"}
+{"kind":"match","matches":[["ab","a","b"]],"pattern":"(?:(a)|(b))+","text":"ab"}
+{"kind":"match","matches":[["aaa","a","aa"]],"pattern":"(a+?)(a*)","text":"aaa"}
+{"kind":"match","matches":[["ab\r","ab\r"],["cd","cd"]],"pattern":"(?m)(^.*$)","text":"ab\r\ncd"}
+{"kind":"match","matches":[["ab","a","b"]],"pattern":"(?P<x>a)(?<y>b)","text":"ab"}
+{"kind":"match","matches":[["ab cd","cd"]],"pattern":"(\\w+\\s*)*","text":"ab cd"}
+{"kind":"match","matches":[["1,2,3"]],"pattern":"(?:\\d+,)*\\d+","text":"1,2,3"}
+{"kind":"match","matches":[["aabb"]],"pattern":"(?:a*b)+","text":"aabb"}
+{"kind":"match","matches":[["2005"]],"pattern":"^\\d{4}$","text":"2005"}
+{"kind":"match","matches":[],"pattern":"^\\d{4}$","text":"2005\n"}
+{"kind":"match","matches":[["2005-05","2005","05"]],"pattern":"(\\d{4})-(\\d{2})","text":"2005-05-24"}
+{"kind":"match","matches":[["a=1","a","1"],["b=2","b","2"]],"pattern":"(\\w+)=(\\w+)","text":"a=1, b=2"}
+{"kind":"compile","pattern":"a{1000}","taken":true}
+{"kind":"compile","pattern":"(a{10}){100}","taken":true}
+{"kind":"compile","pattern":"(a{400,}){2}","taken":true}
+{"kind":"compile","pattern":"(a*b){1000}","taken":true}
+{"kind":"compile","pattern":"(a{1000}|b{1000})","taken":true}
+{"kind":"compile","pattern":"((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))","taken":true}
+{"error":"error parsing regexp: invalid repeat count: `{1001}`","kind":"refuse","pattern":"a{1001}"}
+{"error":"error parsing regexp: invalid repeat count: `{101}`","kind":"refuse","pattern":"(a{10}){101}"}
+{"error":"error parsing regexp: invalid repeat count: `{2}`","kind":"refuse","pattern":"(a{2,1000}){2}"}
+{"error":"error parsing regexp: invalid repeat count: `{2}`","kind":"refuse","pattern":"(a{600,}){2}"}
+{"error":"error parsing regexp: missing closing ): `(`","kind":"refuse","pattern":"("}
+{"error":"error parsing regexp: missing closing ]: `[a`","kind":"refuse","pattern":"[a"}
+{"error":"error parsing regexp: unexpected ): `a)`","kind":"refuse","pattern":"a)"}
+{"error":"error parsing regexp: missing argument to repetition operator: `*`","kind":"refuse","pattern":"*a"}
+{"error":"error parsing regexp: invalid nested repetition operator: `**`","kind":"refuse","pattern":"a**"}
+{"error":"error parsing regexp: invalid nested repetition operator: `{2}{3}`","kind":"refuse","pattern":"x{2}{3}"}
+{"error":"error parsing regexp: invalid escape sequence: `\\8`","kind":"refuse","pattern":"\\8"}
+{"kind":"refuse","pattern":"(?P<n>a)(?P<n>b)","taken":true}
+{"error":"error parsing regexp: invalid character class range: `\\p{^}`","kind":"refuse","pattern":"\\p{^}"}
+{"error":"error parsing regexp: invalid character class range: `\\p{^^L}`","kind":"refuse","pattern":"\\p{^^L}"}
+{"error":"error parsing regexp: invalid escape sequence: `\\x{110000`","kind":"refuse","pattern":"\\x{110000}"}
+{"error":"error parsing regexp: invalid character class range: `z-a`","kind":"refuse","pattern":"[z-a]"}
+{"error":"error parsing regexp: invalid repeat count: `{3,2}`","kind":"refuse","pattern":"a{3,2}"}
+{"error":"error parsing regexp: invalid or unsupported Perl syntax: `(?z`","kind":"refuse","pattern":"(?z)"}
+{"error":"error parsing regexp: invalid escape sequence: `\\Z`","kind":"refuse","pattern":"\\Z"}
+{"error":"error parsing regexp: invalid or unsupported Perl syntax: `(?i`","kind":"refuse","pattern":"(?i"}
+{"error":"error parsing regexp: invalid escape sequence: `\\1`","kind":"refuse","pattern":"(a)\\1"}
+{"error":"error parsing regexp: invalid or unsupported Perl syntax: `(?=`","kind":"refuse","pattern":"(?=a)"}
+{"error":"error parsing regexp: invalid named capture: `(?<=a)`","kind":"refuse","pattern":"(?<=a)"}
+{"error":"error parsing regexp: invalid or unsupported Perl syntax: `(?>`","kind":"refuse","pattern":"(?>a)"}
+{"error":"error parsing regexp: invalid nested repetition operator: `*+`","kind":"refuse","pattern":"a*+"}
+{"kind":"refuse","pattern":"(?:\\d*|[a-z])+","taken":true}
+{"kind":"refuse","pattern":"(?:x?|y)*","taken":true}
+{"kind":"refuse","pattern":"(\\d*)+","taken":true}
+{"kind":"refuse","pattern":"(a*)+b","taken":true}
+{"kind":"refuse","pattern":"(a*){0,2}b","taken":true}
+{"kind":"refuse","pattern":"\\b+","taken":true}
+{"kind":"refuse","pattern":"^{2}","taken":true}
+{"kind":"refuse","pattern":"(?:)*","taken":true}
+{"kind":"refuse","pattern":"\\Qa\\E","taken":true}
+{"kind":"refuse","pattern":"[[:alpha:]]","taken":true}
+{"kind":"refuse","pattern":"\\pL","taken":true}
+{"kind":"refuse","pattern":"\\p{Greek}","taken":true}
+{"kind":"refuse","pattern":"\\p{Letter}","taken":true}
+{"kind":"refuse","pattern":"\\p{lu}","taken":true}
+{"kind":"refuse","pattern":"\\p{ASCII}","taken":true}
+{"kind":"refuse","pattern":"\\p{Assigned}","taken":true}
+{"kind":"refuse","pattern":"(?U)a","taken":true}
+{"kind":"refuse","pattern":"\\101","taken":true}
+{"kind":"refuse","pattern":"\\0","taken":true}
+{"kind":"refuse","pattern":"[\\d-z]","taken":true}
+{"kind":"refuse","pattern":"[a-c-e]","taken":true}
+{"kind":"refuse","pattern":"a(?i)+","taken":true}
+{"kind":"refuse","pattern":"(?)a","taken":true}
+{"kind":"refuse","pattern":"a{,3}","taken":true}
+{"kind":"refuse","pattern":"{","taken":true}
+{"kind":"refuse","pattern":"\\x{D800}","taken":true}
+{"kind":"refuse","pattern":"((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((()))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))","taken":true}
+{"error":"error parsing regexp: invalid escape sequence: `\\u`","kind":"refuse","pattern":"\\u0041"}
+{"error":"error parsing regexp: invalid escape sequence: `\\C`","kind":"refuse","pattern":"\\C"}
+{"kind":"split","pattern":"[,;]\\s*","pieces":["a","b","c"],"text":"a, b;c"}
+{"kind":"split","pattern":"x*","pieces":["a","b"],"text":"axb"}
+{"kind":"split","pattern":",","pieces":["a","b",""],"text":"a,b,"}
+{"kind":"split","pattern":",","pieces":[""],"text":""}
+{"kind":"split","pattern":"x*","pieces":[""],"text":""}
+{"kind":"split","pattern":"","pieces":["a","b","c"],"text":"abc"}
+{"kind":"split","pattern":"","pieces":[],"text":""}
+{"kind":"split","pattern":"a","pieces":["",""],"text":"a"}
+{"kind":"split","pattern":"b*","pieces":["a",""],"text":"ab"}
+{"kind":"split","pattern":"(,)","pieces":["a","b"],"text":"a,b"}
+{"kind":"split","pattern":"^","pieces":["ab"],"text":"ab"}
+{"kind":"split","pattern":"$","pieces":["ab"],"text":"ab"}
+{"kind":"split","pattern":"\\b","pieces":["ab"," ","cd"],"text":"ab cd"}
+{"kind":"split","pattern":"(?m)$","pieces":["a","\nb","\n"],"text":"a\nb\n"}
+{"kind":"replace","pattern":"\\s+","replacement":" ","result":"a b c","text":"a  b   c"}
+{"kind":"replace","pattern":"(\\d{2})\\.(\\d{2})\\.(\\d{4})","replacement":"$3-$2-$1","result":"2005-05-24","text":"24.05.2005"}
+{"kind":"replace","pattern":"x*","replacement":"-","result":"-a-b-d-","text":"abxd"}
+{"kind":"replace","pattern":"","replacement":"-","result":"-a-b-c-","text":"abc"}
+{"kind":"replace","pattern":"a(b)?","replacement":"[${1}]","result":"[] [b]","text":"a ab"}
+{"kind":"replace","pattern":"(?P<y>\\d+)","replacement":"<${y}>","result":"a<1>b<22>","text":"a1b22"}
+{"kind":"replace","pattern":"a","replacement":"$$","result":"$$","text":"aa"}
+{"kind":"replace","pattern":"a","replacement":"${0}${0}","result":"aaaa","text":"aa"}
+{"kind":"replace","pattern":"(a)(b)?","replacement":"$2$1","result":"ba a","text":"ab a"}
+{"kind":"replace","pattern":"(\\w+)","replacement":"\\$1","result":"\\ab","text":"ab"}
+{"kind":"replace","pattern":"(a)","replacement":"${1}0","result":"a0","text":"a"}
+{"kind":"replace","pattern":"(a)","replacement":"$1x","result":"","text":"a"}
+{"kind":"escape","result":"a\\.b\\*c","text":"a.b*c"}
+{"kind":"escape","result":"\\\\\\.\\+\\*\\?\\(\\)\\|\\[\\]\\{\\}\\^\\$","text":"\\.+*?()|[]{}^$"}
+{"kind":"escape","result":"plain","text":"plain"}
+{"kind":"escape","result":"Š-#&~ ","text":"Š-#&~ "}
+{"kind":"escape","result":"","text":""}
+{"kind":"match","matches":[["a"],["a"],["b"]],"pattern":"[\\w-]","text":"aab"}
+{"kind":"match","matches":[["k"],["S"]],"pattern":"[\\w-]","text":"Kk Sſ"}
+{"kind":"split","pattern":"[\\w-]","pieces":["","","",""," ",""],"text":"ba_1 a"}
+{"kind":"replace","pattern":"[\\w-]","replacement":"-","result":"-----","text":"c-b_a"}
+{"kind":"match","matches":[],"pattern":"ſ+?","text":"ßssẞ"}
+{"kind":"match","matches":[],"pattern":"ſ+?","text":"abcabc"}
+{"kind":"split","pattern":"ſ+?","pieces":["AB-ab\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"ſ+?","replacement":"-","result":"1a2b","text":"1a2b"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"(?s)","text":"abc"}
+{"kind":"match","matches":[[""]],"pattern":"(?s)","text":""}
+{"kind":"split","pattern":"(?s)","pieces":["a","a","a"],"text":"aaa"}
+{"kind":"replace","pattern":"(?s)","replacement":"-","result":"-ß-s-s-ẞ-","text":"ßssẞ"}
+{"kind":"match","matches":[["",null],["",null],["",null],["",null]],"pattern":"((?m:\\A?|ß)1)*","text":"aab"}
+{"kind":"match","matches":[["",null],["",null],["",null],["",null]],"pattern":"((?m:\\A?|ß)1)*","text":"a\nb"}
+{"kind":"split","pattern":"((?m:\\A?|ß)1)*","pieces":["a","b"],"text":"ab"}
+{"kind":"replace","pattern":"((?m:\\A?|ß)1)*","replacement":"-","result":"-a-","text":"a"}
+{"kind":"match","matches":[[""]],"pattern":"(?i)","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"(?i)","text":"AB-ab\n"}
+{"kind":"split","pattern":"(?i)","pieces":["ß","s","s","ẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":"(?i)","replacement":"-","result":"-a-a-a-","text":"aaa"}
+{"kind":"match","matches":[["s"],["s"]],"pattern":"\\w","text":"ßssẞ"}
+{"kind":"match","matches":[["b"],["a"],["_"],["1"],["a"]],"pattern":"\\w","text":"ba_1 a"}
+{"kind":"split","pattern":"\\w","pieces":["","","",""],"text":"aAb"}
+{"kind":"replace","pattern":"\\w","replacement":"-","result":"---","text":"abc"}
+{"kind":"match","matches":[[""]],"pattern":"\\A","text":"a\nb"}
+{"kind":"match","matches":[[""]],"pattern":"\\A","text":"a"}
+{"kind":"split","pattern":"\\A","pieces":["AB-ab\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"\\A","replacement":"-","result":"-a\nb","text":"a\nb"}
+{"kind":"match","matches":[["a"],["b"],["c"]],"pattern":".","text":"abc"}
+{"kind":"match","matches":[["a"]],"pattern":".","text":"a"}
+{"kind":"split","pattern":".","pieces":["","","","","","\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":".","replacement":"$$","result":"$$$","text":"aab"}
+{"kind":"match","matches":[],"pattern":" ","text":"c-b_a"}
+{"kind":"match","matches":[],"pattern":" ","text":"aaa"}
+{"kind":"split","pattern":" ","pieces":["aab"],"text":"aab"}
+{"kind":"replace","pattern":" ","replacement":"-","result":"abcabc","text":"abcabc"}
+{"kind":"match","matches":[[""]],"pattern":"s*?","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"s*?","text":"abc"}
+{"kind":"split","pattern":"s*?","pieces":["a","a","a"],"text":"aaa"}
+{"kind":"replace","pattern":"s*?","replacement":"-","result":"- - -a-.-b- - -","text":"  a.b  "}
+{"kind":"match","matches":[["aaa","aaa"]],"pattern":"(?P<g0>[ab]*)","text":"aaa"}
+{"kind":"match","matches":[["aab","aab"]],"pattern":"(?P<g0>[ab]*)","text":"aab"}
+{"kind":"split","pattern":"(?P<g0>[ab]*)","pieces":["",""],"text":"a"}
+{"kind":"replace","pattern":"(?P<g0>[ab]*)","replacement":"$$","result":"$","text":"aab"}
+{"kind":"match","matches":[[""]],"pattern":"[\\w-]{0,2}","text":""}
+{"kind":"match","matches":[["a"],["b"]],"pattern":"[\\w-]{0,2}","text":"a\nb"}
+{"kind":"split","pattern":"[\\w-]{0,2}","pieces":["","",""],"text":"abc"}
+{"kind":"replace","pattern":"[\\w-]{0,2}","replacement":"$$","result":"$$$","text":"abcabc"}
+{"kind":"match","matches":[],"pattern":"-","text":"ba_1 a"}
+{"kind":"match","matches":[],"pattern":"-","text":"1a2b"}
+{"kind":"split","pattern":"-","pieces":["abc"],"text":"abc"}
+{"kind":"replace","pattern":"-","replacement":"-","result":"aAb","text":"aAb"}
+{"kind":"match","matches":[[""]],"pattern":"\\z","text":"1a2b"}
+{"kind":"match","matches":[[""]],"pattern":"\\z","text":"Kk Sſ"}
+{"kind":"split","pattern":"\\z","pieces":["AB-ab\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"\\z","replacement":"<${0}>","result":"abc<>","text":"abc"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"\\B(?s:(?s))??(?:(?i))","text":"ba_1 a"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"\\B(?s:(?s))??(?:(?i))","text":"ßssẞ"}
+{"kind":"split","pattern":"\\B(?s:(?s))??(?:(?i))","pieces":["a"],"text":"a"}
+{"kind":"replace","pattern":"\\B(?s:(?s))??(?:(?i))","replacement":"-","result":"b-a-_-1 a","text":"ba_1 a"}
+{"kind":"match","matches":[["",null],["",null],["",null],["",null],["",null],["",null],["",null],["",null]],"pattern":"((?m:[\\w-][\\w-]?\\w|\\p{Lu})){0,2}","text":"  a.b  "}
+{"kind":"match","matches":[["AB-ab","-ab"],["",null]],"pattern":"((?m:[\\w-][\\w-]?\\w|\\p{Lu})){0,2}","text":"AB-ab\n"}
+{"kind":"split","pattern":"((?m:[\\w-][\\w-]?\\w|\\p{Lu})){0,2}","pieces":[" "," ","a",".","b"," "," "],"text":"  a.b  "}
+{"kind":"replace","pattern":"((?m:[\\w-][\\w-]?\\w|\\p{Lu})){0,2}","replacement":"$$","result":"$","text":"abcabc"}
+{"kind":"match","matches":[],"pattern":"ß","text":"ba_1 a"}
+{"kind":"match","matches":[],"pattern":"ß","text":"c-b_a"}
+{"kind":"split","pattern":"ß","pieces":["abcabc"],"text":"abcabc"}
+{"kind":"replace","pattern":"ß","replacement":"-","result":"Kk Sſ","text":"Kk Sſ"}
+{"kind":"match","matches":[],"pattern":"c","text":"ab"}
+{"kind":"match","matches":[],"pattern":"c","text":"1a2b"}
+{"kind":"split","pattern":"c","pieces":["ßssẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":"c","replacement":"$$","result":"  a.b  ","text":"  a.b  "}
+{"kind":"match","matches":[["1","1"],["a","a"],["2","2"],["b","b"]],"pattern":"([\\w-])+?","text":"1a2b"}
+{"kind":"match","matches":[["a","a"],["A","A"],["b","b"]],"pattern":"([\\w-])+?","text":"aAb"}
+{"kind":"split","pattern":"([\\w-])+?","pieces":["","","",""],"text":"aAb"}
+{"kind":"replace","pattern":"([\\w-])+?","replacement":"[${1}]","result":"[a]\n[b]","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"-(?s)","text":"aaa"}
+{"kind":"match","matches":[],"pattern":"-(?s)","text":""}
+{"kind":"split","pattern":"-(?s)","pieces":["a\nb"],"text":"a\nb"}
+{"kind":"replace","pattern":"-(?s)","replacement":"-","result":"Kk Sſ","text":"Kk Sſ"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"\\B??","text":"a\nb"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"\\B??","text":"AB-ab\n"}
+{"kind":"split","pattern":"\\B??","pieces":[""],"text":""}
+{"kind":"replace","pattern":"\\B??","replacement":"<${0}>","result":"<>a<>a<>b<>","text":"aab"}
+{"kind":"match","matches":[["a"],["b"]],"pattern":"[ab]","text":"abc"}
+{"kind":"match","matches":[["a"]],"pattern":"[ab]","text":"a"}
+{"kind":"split","pattern":"[ab]","pieces":[""],"text":""}
+{"kind":"replace","pattern":"[ab]","replacement":"$$","result":"AB-$$\n","text":"AB-ab\n"}
+{"kind":"match","matches":[[""]],"pattern":"^","text":"ba_1 a"}
+{"kind":"match","matches":[[""]],"pattern":"^","text":"Kk Sſ"}
+{"kind":"split","pattern":"^","pieces":["ßssẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":"^","replacement":"$$","result":"$aaa","text":"aaa"}
+{"kind":"match","matches":[[""],[""]],"pattern":"\\b","text":"ßssẞ"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"\\b","text":"Kk Sſ"}
+{"kind":"split","pattern":"\\b","pieces":["aaa"],"text":"aaa"}
+{"kind":"replace","pattern":"\\b","replacement":"<${0}>","result":"<>AB<>-<>ab<>\n","text":"AB-ab\n"}
+{"kind":"match","matches":[[""]],"pattern":"(?m)","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"(?m)","text":"ba_1 a"}
+{"kind":"split","pattern":"(?m)","pieces":["a","b","c","a","b","c"],"text":"abcabc"}
+{"kind":"replace","pattern":"(?m)","replacement":"$$","result":"$A$B$-$a$b$\n$","text":"AB-ab\n"}
+{"kind":"match","matches":[],"pattern":"K","text":"abc"}
+{"kind":"match","matches":[],"pattern":"K","text":"AB-ab\n"}
+{"kind":"split","pattern":"K","pieces":["aaa"],"text":"aaa"}
+{"kind":"replace","pattern":"K","replacement":"-","result":"abcabc","text":"abcabc"}
+{"kind":"match","matches":[],"pattern":"(?m:s)","text":"a"}
+{"kind":"match","matches":[],"pattern":"(?m:s)","text":"abc"}
+{"kind":"split","pattern":"(?m:s)","pieces":["  a.b  "],"text":"  a.b  "}
+{"kind":"replace","pattern":"(?m:s)","replacement":"<${0}>","result":"aAb","text":"aAb"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"_*","text":"aAb"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"_*","text":"aaa"}
+{"kind":"split","pattern":"_*","pieces":["a","b","c"],"text":"abc"}
+{"kind":"replace","pattern":"_*","replacement":"-","result":"-c---b-a-","text":"c-b_a"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"[\\w-]??","text":"ab"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"[\\w-]??","text":"ba_1 a"}
+{"kind":"split","pattern":"[\\w-]??","pieces":["c","-","b","_","a"],"text":"c-b_a"}
+{"kind":"replace","pattern":"[\\w-]??","replacement":"$$","result":"$a$b$c$","text":"abc"}
+{"kind":"match","matches":[["a"]],"pattern":"[\\w-]*","text":"a"}
+{"kind":"match","matches":[[""],["ss"],[""]],"pattern":"[\\w-]*","text":"ßssẞ"}
+{"kind":"split","pattern":"[\\w-]*","pieces":["",""],"text":"abcabc"}
+{"kind":"replace","pattern":"[\\w-]*","replacement":"$$","result":"$\n$","text":"AB-ab\n"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"_*?","text":"a\nb"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""]],"pattern":"_*?","text":"Kk Sſ"}
+{"kind":"split","pattern":"_*?","pieces":["c","-","b","_","a"],"text":"c-b_a"}
+{"kind":"replace","pattern":"_*?","replacement":"-","result":"-","text":""}
+{"kind":"match","matches":[],"pattern":"(?P<g0>c|ß){1,3}?","text":"Kk Sſ"}
+{"kind":"match","matches":[],"pattern":"(?P<g0>c|ß){1,3}?","text":"  a.b  "}
+{"kind":"split","pattern":"(?P<g0>c|ß){1,3}?","pieces":["","ssẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":"(?P<g0>c|ß){1,3}?","replacement":"$$","result":"","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""],[""]],"pattern":"c*","text":"  a.b  "}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"c*","text":"ßssẞ"}
+{"kind":"split","pattern":"c*","pieces":["a"],"text":"a"}
+{"kind":"replace","pattern":"c*","replacement":"$$","result":"$ß$s$s$ẞ$","text":"ßssẞ"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"\\B","text":"ba_1 a"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"\\B","text":"ßssẞ"}
+{"kind":"split","pattern":"\\B","pieces":["a"],"text":"a"}
+{"kind":"replace","pattern":"\\B","replacement":"<${0}>","result":"a<>b<>c<>a<>b<>c","text":"abcabc"}
+{"kind":"match","matches":[["a"],["b"]],"pattern":"[a-c1]","text":"aAb"}
+{"kind":"match","matches":[["a"],["b"]],"pattern":"[a-c1]","text":"  a.b  "}
+{"kind":"split","pattern":"[a-c1]","pieces":["ßssẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":"[a-c1]","replacement":"<${0}>","result":"<a><a><b>","text":"aab"}
+{"kind":"match","matches":[[" "],[" "],["a"],["."],["b"],[" "],[" "]],"pattern":".{1,3}?","text":"  a.b  "}
+{"kind":"match","matches":[["a"],["b"]],"pattern":".{1,3}?","text":"ab"}
+{"kind":"split","pattern":".{1,3}?","pieces":["","","","",""],"text":"1a2b"}
+{"kind":"replace","pattern":".{1,3}?","replacement":"$$","result":"","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"A?","text":"aaa"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"A?","text":"ßssẞ"}
+{"kind":"split","pattern":"A?","pieces":["1","a","2","b"],"text":"1a2b"}
+{"kind":"replace","pattern":"A?","replacement":"-","result":"-a-\n-b-","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"(?s)(?i:\\d{1,3}?)K{1,3}?","text":"abc"}
+{"kind":"match","matches":[],"pattern":"(?s)(?i:\\d{1,3}?)K{1,3}?","text":"ba_1 a"}
+{"kind":"split","pattern":"(?s)(?i:\\d{1,3}?)K{1,3}?","pieces":["1a2b"],"text":"1a2b"}
+{"kind":"replace","pattern":"(?s)(?i:\\d{1,3}?)K{1,3}?","replacement":"-","result":"ßssẞ","text":"ßssẞ"}
+{"kind":"match","matches":[],"pattern":"\\d","text":"aaa"}
+{"kind":"match","matches":[],"pattern":"\\d","text":"AB-ab\n"}
+{"kind":"split","pattern":"\\d","pieces":["  a.b  "],"text":"  a.b  "}
+{"kind":"replace","pattern":"\\d","replacement":"<${0}>","result":"c-b_a","text":"c-b_a"}
+{"kind":"match","matches":[],"pattern":"(?m:a+(?m:[ab]+)k)","text":"aAb"}
+{"kind":"match","matches":[],"pattern":"(?m:a+(?m:[ab]+)k)","text":"a"}
+{"kind":"split","pattern":"(?m:a+(?m:[ab]+)k)","pieces":["ab"],"text":"ab"}
+{"kind":"replace","pattern":"(?m:a+(?m:[ab]+)k)","replacement":"<${0}>","result":"abcabc","text":"abcabc"}
+{"kind":"match","matches":[["b"]],"pattern":"[^a]","text":"aab"}
+{"kind":"match","matches":[["K"],["k"],[" "],["S"],["ſ"]],"pattern":"[^a]","text":"Kk Sſ"}
+{"kind":"split","pattern":"[^a]","pieces":["","","","","a"],"text":"c-b_a"}
+{"kind":"replace","pattern":"[^a]","replacement":"<${0}>","result":"a<b><c>","text":"abc"}
+{"kind":"match","matches":[["Kk Sſ"]],"pattern":"[^a]+","text":"Kk Sſ"}
+{"kind":"match","matches":[["b"],["_1 "]],"pattern":"[^a]+","text":"ba_1 a"}
+{"kind":"split","pattern":"[^a]+","pieces":["a"],"text":"a"}
+{"kind":"replace","pattern":"[^a]+","replacement":"$$","result":"$","text":"Kk Sſ"}
+{"kind":"match","matches":[],"pattern":"A","text":"c-b_a"}
+{"kind":"match","matches":[],"pattern":"A","text":"ab"}
+{"kind":"split","pattern":"A","pieces":["c-b_a"],"text":"c-b_a"}
+{"kind":"replace","pattern":"A","replacement":"$$","result":"ab","text":"ab"}
+{"kind":"match","matches":[["A","","A"],["B","","B"],["a","","a"],["b","","b"]],"pattern":"(?s:(k*?)(?s)(c|\\w{1,3}?|\\d{1,3}?))","text":"AB-ab\n"}
+{"kind":"match","matches":[],"pattern":"(?s:(k*?)(?s)(c|\\w{1,3}?|\\d{1,3}?))","text":""}
+{"kind":"split","pattern":"(?s:(k*?)(?s)(c|\\w{1,3}?|\\d{1,3}?))","pieces":["","","-","","\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"(?s:(k*?)(?s)(c|\\w{1,3}?|\\d{1,3}?))","replacement":"-","result":"K- -ſ","text":"Kk Sſ"}
+{"kind":"match","matches":[],"pattern":"ß[\\w-]{0,2}K ","text":"aaa"}
+{"kind":"match","matches":[],"pattern":"ß[\\w-]{0,2}K ","text":"abcabc"}
+{"kind":"split","pattern":"ß[\\w-]{0,2}K ","pieces":["aaa"],"text":"aaa"}
+{"kind":"replace","pattern":"ß[\\w-]{0,2}K ","replacement":"-","result":"aab","text":"aab"}
+{"kind":"match","matches":[["c","c",null],["-","-",null],["b","b",null],["_","_",null]],"pattern":"([^a]|(?P<g0>\\s|[^a]*)?ß|\\W){1,3}?","text":"c-b_a"}
+{"kind":"match","matches":[["ß","ß",null],["s","s",null],["s","s",null],["ẞ","ẞ",null]],"pattern":"([^a]|(?P<g0>\\s|[^a]*)?ß|\\W){1,3}?","text":"ßssẞ"}
+{"kind":"split","pattern":"([^a]|(?P<g0>\\s|[^a]*)?ß|\\W){1,3}?","pieces":["","","","",""],"text":"ßssẞ"}
+{"kind":"replace","pattern":"([^a]|(?P<g0>\\s|[^a]*)?ß|\\W){1,3}?","replacement":"${g0}","result":"","text":"Kk Sſ"}
+{"kind":"match","matches":[[""],["-"],["_"],[""]],"pattern":"\\P{L}?","text":"c-b_a"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"\\P{L}?","text":"aab"}
+{"kind":"split","pattern":"\\P{L}?","pieces":["A","B","a","b",""],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"\\P{L}?","replacement":"-","result":"-K-k-S-ſ-","text":"Kk Sſ"}
+{"kind":"match","matches":[[" "],[" "],["."],[" "],[" "]],"pattern":"\\P{L}","text":"  a.b  "}
+{"kind":"match","matches":[],"pattern":"\\P{L}","text":""}
+{"kind":"split","pattern":"\\P{L}","pieces":["aab"],"text":"aab"}
+{"kind":"replace","pattern":"\\P{L}","replacement":"$$","result":"a$b","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"\\s+","text":""}
+{"kind":"match","matches":[],"pattern":"\\s+","text":"aAb"}
+{"kind":"split","pattern":"\\s+","pieces":["ab"],"text":"ab"}
+{"kind":"replace","pattern":"\\s+","replacement":"-","result":"AB-ab-","text":"AB-ab\n"}
+{"kind":"match","matches":[["aa"],["b"]],"pattern":"\\w{0,2}","text":"aab"}
+{"kind":"match","matches":[["c"],["b_"],["a"]],"pattern":"\\w{0,2}","text":"c-b_a"}
+{"kind":"split","pattern":"\\w{0,2}","pieces":["",""],"text":"ab"}
+{"kind":"replace","pattern":"\\w{0,2}","replacement":"$$","result":"$$ $","text":"ba_1 a"}
+{"kind":"match","matches":[],"pattern":" (?-i)","text":"AB-ab\n"}
+{"kind":"match","matches":[[" "],[" "],[" "],[" "]],"pattern":" (?-i)","text":"  a.b  "}
+{"kind":"split","pattern":" (?-i)","pieces":["ßssẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":" (?-i)","replacement":"<${0}>","result":"abcabc","text":"abcabc"}
+{"kind":"match","matches":[],"pattern":"_","text":"ßssẞ"}
+{"kind":"match","matches":[],"pattern":"_","text":"a"}
+{"kind":"split","pattern":"_","pieces":["abc"],"text":"abc"}
+{"kind":"replace","pattern":"_","replacement":"-","result":"  a.b  ","text":"  a.b  "}
+{"kind":"match","matches":[["",""]],"pattern":"(?i:(A*?\\w?|(?m:\\d){2}))","text":""}
+{"kind":"match","matches":[["",""],["s","s"],["s","s"],["",""]],"pattern":"(?i:(A*?\\w?|(?m:\\d){2}))","text":"ßssẞ"}
+{"kind":"split","pattern":"(?i:(A*?\\w?|(?m:\\d){2}))","pieces":["","","",""],"text":"aaa"}
+{"kind":"replace","pattern":"(?i:(A*?\\w?|(?m:\\d){2}))","replacement":"<${0}>","result":"<a>\n<b>","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"(?m:s(?m:b|\\s{0,2}|[\\w-]*?)|(?m:b[a-c1]{1,})){2}","text":"c-b_a"}
+{"kind":"match","matches":[],"pattern":"(?m:s(?m:b|\\s{0,2}|[\\w-]*?)|(?m:b[a-c1]{1,})){2}","text":"aab"}
+{"kind":"split","pattern":"(?m:s(?m:b|\\s{0,2}|[\\w-]*?)|(?m:b[a-c1]{1,})){2}","pieces":["a\nb"],"text":"a\nb"}
+{"kind":"replace","pattern":"(?m:s(?m:b|\\s{0,2}|[\\w-]*?)|(?m:b[a-c1]{1,})){2}","replacement":"<${0}>","result":"AB-ab\n","text":"AB-ab\n"}
+{"kind":"match","matches":[],"pattern":"\\p{Lu}k ","text":"  a.b  "}
+{"kind":"match","matches":[],"pattern":"\\p{Lu}k ","text":"ab"}
+{"kind":"split","pattern":"\\p{Lu}k ","pieces":["  a.b  "],"text":"  a.b  "}
+{"kind":"replace","pattern":"\\p{Lu}k ","replacement":"$$","result":"c-b_a","text":"c-b_a"}
+{"kind":"match","matches":[[""]],"pattern":"(?-i)","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"(?-i)","text":"abcabc"}
+{"kind":"split","pattern":"(?-i)","pieces":[""],"text":""}
+{"kind":"replace","pattern":"(?-i)","replacement":"<${0}>","result":"<>a<>b<>","text":"ab"}
+{"kind":"match","matches":[["a"],["a"]],"pattern":"a","text":"aab"}
+{"kind":"match","matches":[["a"],["a"]],"pattern":"a","text":"ba_1 a"}
+{"kind":"split","pattern":"a","pieces":["",""],"text":"a"}
+{"kind":"replace","pattern":"a","replacement":"-","result":"-\nb","text":"a\nb"}
+{"kind":"match","matches":[["  "],[".b  "]],"pattern":"[^a]*","text":"  a.b  "}
+{"kind":"match","matches":[["AB-"],["b\n"]],"pattern":"[^a]*","text":"AB-ab\n"}
+{"kind":"split","pattern":"[^a]*","pieces":["",""],"text":"ßssẞ"}
+{"kind":"replace","pattern":"[^a]*","replacement":"-","result":"-","text":"Kk Sſ"}
+{"kind":"match","matches":[["","",null],["","",null],["","",null],["","",null]],"pattern":"(?P<g0>(?m)|K(s+?)|[ab]??)","text":"abc"}
+{"kind":"match","matches":[["","",null],["","",null],["","",null],["","",null],["","",null],["","",null]],"pattern":"(?P<g0>(?m)|K(s+?)|[ab]??)","text":"c-b_a"}
+{"kind":"split","pattern":"(?P<g0>(?m)|K(s+?)|[ab]??)","pieces":["a","a","b"],"text":"aab"}
+{"kind":"replace","pattern":"(?P<g0>(?m)|K(s+?)|[ab]??)","replacement":"[${1}]","result":"[] [] []a[].[]b[] [] []","text":"  a.b  "}
+{"kind":"match","matches":[["-",null]],"pattern":"(?m:^\\W\\w+?|(?P<g0> +|A)(?m)|-)","text":"c-b_a"}
+{"kind":"match","matches":[],"pattern":"(?m:^\\W\\w+?|(?P<g0> +|A)(?m)|-)","text":"a\nb"}
+{"kind":"split","pattern":"(?m:^\\W\\w+?|(?P<g0> +|A)(?m)|-)","pieces":["abc"],"text":"abc"}
+{"kind":"replace","pattern":"(?m:^\\W\\w+?|(?P<g0> +|A)(?m)|-)","replacement":"${g0}","result":"aAb","text":"aAb"}
+{"kind":"match","matches":[],"pattern":"((?:a)?a\\b\\W+)","text":"Kk Sſ"}
+{"kind":"match","matches":[],"pattern":"((?:a)?a\\b\\W+)","text":""}
+{"kind":"split","pattern":"((?:a)?a\\b\\W+)","pieces":["  ","b  "],"text":"  a.b  "}
+{"kind":"replace","pattern":"((?:a)?a\\b\\W+)","replacement":"-","result":"aab","text":"aab"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"ſ{0,2}","text":"ba_1 a"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"ſ{0,2}","text":"ab"}
+{"kind":"split","pattern":"ſ{0,2}","pieces":["ß","s","s","ẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":"ſ{0,2}","replacement":"$$","result":"$ $ $a$.$b$ $ $","text":"  a.b  "}
+{"kind":"match","matches":[],"pattern":"(?P<g0> |((?P<g1>ſ))+?)+","text":"aAb"}
+{"kind":"match","matches":[],"pattern":"(?P<g0> |((?P<g1>ſ))+?)+","text":"1a2b"}
+{"kind":"split","pattern":"(?P<g0> |((?P<g1>ſ))+?)+","pieces":["AB-ab\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"(?P<g0> |((?P<g1>ſ))+?)+","replacement":"[${1}]","result":"ba_1[ ]a","text":"ba_1 a"}
+{"kind":"match","matches":[],"pattern":"K(?:\\W{2}|ß?)?s{1,}(ſ{0,2})","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"K(?:\\W{2}|ß?)?s{1,}(ſ{0,2})","text":"abc"}
+{"kind":"split","pattern":"K(?:\\W{2}|ß?)?s{1,}(ſ{0,2})","pieces":["aab"],"text":"aab"}
+{"kind":"replace","pattern":"K(?:\\W{2}|ß?)?s{1,}(ſ{0,2})","replacement":"$$","result":"","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"[ab]*?","text":"AB-ab\n"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"[ab]*?","text":"abcabc"}
+{"kind":"split","pattern":"[ab]*?","pieces":["b","a","_","1"," ","a"],"text":"ba_1 a"}
+{"kind":"replace","pattern":"[ab]*?","replacement":"<${0}>","result":"<>b<>a<>_<>1<> <>a<>","text":"ba_1 a"}
+{"kind":"match","matches":[],"pattern":"K\\b","text":"1a2b"}
+{"kind":"match","matches":[],"pattern":"K\\b","text":"abc"}
+{"kind":"split","pattern":"K\\b","pieces":["AB-ab\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"K\\b","replacement":"$$","result":"  a.b  ","text":"  a.b  "}
+{"kind":"match","matches":[["b"],["a"]],"pattern":"(?:(?i:[ab]))","text":"c-b_a"}
+{"kind":"match","matches":[["a"],["b"]],"pattern":"(?:(?i:[ab]))","text":"a\nb"}
+{"kind":"split","pattern":"(?:(?i:[ab]))","pieces":[""],"text":""}
+{"kind":"replace","pattern":"(?:(?i:[ab]))","replacement":"$$","result":"ßssẞ","text":"ßssẞ"}
+{"kind":"match","matches":[[""]],"pattern":"$","text":"abcabc"}
+{"kind":"match","matches":[[""]],"pattern":"$","text":"a"}
+{"kind":"split","pattern":"$","pieces":["c-b_a"],"text":"c-b_a"}
+{"kind":"replace","pattern":"$","replacement":"-","result":"  a.b  -","text":"  a.b  "}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"ſ*?","text":"aAb"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"ſ*?","text":"1a2b"}
+{"kind":"split","pattern":"ſ*?","pieces":["a","A","b"],"text":"aAb"}
+{"kind":"replace","pattern":"ſ*?","replacement":"-","result":"-a-","text":"a"}
+{"kind":"match","matches":[],"pattern":"ß(?i)a","text":"ßssẞ"}
+{"kind":"match","matches":[],"pattern":"ß(?i)a","text":"a\nb"}
+{"kind":"split","pattern":"ß(?i)a","pieces":[""],"text":""}
+{"kind":"replace","pattern":"ß(?i)a","replacement":"<${0}>","result":"","text":""}
+{"kind":"match","matches":[["a","a"]],"pattern":"(?P<g0>a)+","text":"c-b_a"}
+{"kind":"match","matches":[["a","a"]],"pattern":"(?P<g0>a)+","text":"  a.b  "}
+{"kind":"split","pattern":"(?P<g0>a)+","pieces":["","bc"],"text":"abc"}
+{"kind":"replace","pattern":"(?P<g0>a)+","replacement":"-","result":"AB--b\n","text":"AB-ab\n"}
+{"kind":"match","matches":[],"pattern":"\\W","text":"abc"}
+{"kind":"match","matches":[["ß"],["ẞ"]],"pattern":"\\W","text":"ßssẞ"}
+{"kind":"split","pattern":"\\W","pieces":["AB","ab",""],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"\\W","replacement":"<${0}>","result":"a<\n>b","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"\\d{1,}","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"\\d{1,}","text":"c-b_a"}
+{"kind":"split","pattern":"\\d{1,}","pieces":["  a.b  "],"text":"  a.b  "}
+{"kind":"replace","pattern":"\\d{1,}","replacement":"$$","result":"  a.b  ","text":"  a.b  "}
+{"kind":"match","matches":[],"pattern":"((\\p{Lu}*?))ſ+ ","text":"aab"}
+{"kind":"match","matches":[],"pattern":"((\\p{Lu}*?))ſ+ ","text":"ab"}
+{"kind":"split","pattern":"((\\p{Lu}*?))ſ+ ","pieces":["AB-ab\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"((\\p{Lu}*?))ſ+ ","replacement":"<${0}>","result":"ßssẞ","text":"ßssẞ"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"_{0,2}","text":"aAb"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"_{0,2}","text":"ßssẞ"}
+{"kind":"split","pattern":"_{0,2}","pieces":["1","a","2","b"],"text":"1a2b"}
+{"kind":"replace","pattern":"_{0,2}","replacement":"$$","result":"$a$a$a$","text":"aaa"}
+{"kind":"match","matches":[[""]],"pattern":"(?-i)(?i)","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"(?-i)(?i)","text":"abc"}
+{"kind":"split","pattern":"(?-i)(?i)","pieces":["A","B","-","a","b","\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"(?-i)(?i)","replacement":"-","result":"-a-b-","text":"ab"}
+{"kind":"match","matches":[[""],["\n"],[""]],"pattern":"\\s{0,2}","text":"a\nb"}
+{"kind":"match","matches":[[""],[""],[" "],[""],[""]],"pattern":"\\s{0,2}","text":"Kk Sſ"}
+{"kind":"split","pattern":"\\s{0,2}","pieces":["c","-","b","_","a"],"text":"c-b_a"}
+{"kind":"replace","pattern":"\\s{0,2}","replacement":"<${0}>","result":"<>ß<>s<>s<>ẞ<>","text":"ßssẞ"}
+{"kind":"match","matches":[],"pattern":"ſ{0,2}(?i:.) +1\\w[\\w-]+?\\sA$\\b??","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"ſ{0,2}(?i:.) +1\\w[\\w-]+?\\sA$\\b??","text":"ab"}
+{"kind":"split","pattern":"ſ{0,2}(?i:.) +1\\w[\\w-]+?\\sA$\\b??","pieces":["Kk Sſ"],"text":"Kk Sſ"}
+{"kind":"replace","pattern":"ſ{0,2}(?i:.) +1\\w[\\w-]+?\\sA$\\b??","replacement":"$$","result":"ab","text":"ab"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"(?:(?m:K{1,}|[^a]*?k[a-c1]+?){2}|\\P{L}?)","text":"ßssẞ"}
+{"kind":"match","matches":[[""],[""],["_"],["1"],[" "],[""]],"pattern":"(?:(?m:K{1,}|[^a]*?k[a-c1]+?){2}|\\P{L}?)","text":"ba_1 a"}
+{"kind":"split","pattern":"(?:(?m:K{1,}|[^a]*?k[a-c1]+?){2}|\\P{L}?)","pieces":["a","a","b"],"text":"aab"}
+{"kind":"replace","pattern":"(?:(?m:K{1,}|[^a]*?k[a-c1]+?){2}|\\P{L}?)","replacement":"<${0}>","result":"<>b<>a<_><1>< >a<>","text":"ba_1 a"}
+{"kind":"match","matches":[["",""],["",""],["",""],["",""]],"pattern":"(?P<g0>$??)","text":"a\nb"}
+{"kind":"match","matches":[["",""],["",""],["",""],["",""],["",""],["",""]],"pattern":"(?P<g0>$??)","text":"Kk Sſ"}
+{"kind":"split","pattern":"(?P<g0>$??)","pieces":["a","a","b"],"text":"aab"}
+{"kind":"replace","pattern":"(?P<g0>$??)","replacement":"${g0}","result":"  a.b  ","text":"  a.b  "}
+{"kind":"match","matches":[["",""],["",""],["",""],["",""]],"pattern":"(?P<g0>\\P{L}|k??|_)","text":"abc"}
+{"kind":"match","matches":[["",""],["",""],["",""],["",""]],"pattern":"(?P<g0>\\P{L}|k??|_)","text":"aAb"}
+{"kind":"split","pattern":"(?P<g0>\\P{L}|k??|_)","pieces":["a","b","c"],"text":"abc"}
+{"kind":"replace","pattern":"(?P<g0>\\P{L}|k??|_)","replacement":"-","result":"-","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"c*?","text":"aAb"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"c*?","text":"a\nb"}
+{"kind":"split","pattern":"c*?","pieces":["a","a","a"],"text":"aaa"}
+{"kind":"replace","pattern":"c*?","replacement":"$$","result":"$b$a$_$1$ $a$","text":"ba_1 a"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"(?m:k{1,})*?","text":"abcabc"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"(?m:k{1,})*?","text":"ßssẞ"}
+{"kind":"split","pattern":"(?m:k{1,})*?","pieces":[" "," ","a",".","b"," "," "],"text":"  a.b  "}
+{"kind":"replace","pattern":"(?m:k{1,})*?","replacement":"<${0}>","result":"<>c<>-<>b<>_<>a<>","text":"c-b_a"}
+{"kind":"match","matches":[],"pattern":"(?:(?i: )|\\P{L}*?.){1,3}?k*(?:A)+?-","text":"  a.b  "}
+{"kind":"match","matches":[],"pattern":"(?:(?i: )|\\P{L}*?.){1,3}?k*(?:A)+?-","text":"AB-ab\n"}
+{"kind":"split","pattern":"(?:(?i: )|\\P{L}*?.){1,3}?k*(?:A)+?-","pieces":["ba_1 a"],"text":"ba_1 a"}
+{"kind":"replace","pattern":"(?:(?i: )|\\P{L}*?.){1,3}?k*(?:A)+?-","replacement":"$$","result":"AB-ab\n","text":"AB-ab\n"}
+{"kind":"match","matches":[],"pattern":"(?-i)K","text":""}
+{"kind":"match","matches":[],"pattern":"(?-i)K","text":"aAb"}
+{"kind":"split","pattern":"(?-i)K","pieces":["ßssẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":"(?-i)K","replacement":"<${0}>","result":"c-b_a","text":"c-b_a"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"\\P{L}??","text":"a\nb"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"\\P{L}??","text":"1a2b"}
+{"kind":"split","pattern":"\\P{L}??","pieces":["ß","s","s","ẞ"],"text":"ßssẞ"}
+{"kind":"replace","pattern":"\\P{L}??","replacement":"<${0}>","result":"<>1<>a<>2<>b<>","text":"1a2b"}
+{"kind":"match","matches":[],"pattern":"(?:(ß|[\\w-]))-(?i:A+|[a-c1]*?|\\W)(?:\\b|[a-c1]{1,3}?)","text":"aab"}
+{"kind":"match","matches":[],"pattern":"(?:(ß|[\\w-]))-(?i:A+|[a-c1]*?|\\W)(?:\\b|[a-c1]{1,3}?)","text":"ba_1 a"}
+{"kind":"split","pattern":"(?:(ß|[\\w-]))-(?i:A+|[a-c1]*?|\\W)(?:\\b|[a-c1]{1,3}?)","pieces":["Kk Sſ"],"text":"Kk Sſ"}
+{"kind":"replace","pattern":"(?:(ß|[\\w-]))-(?i:A+|[a-c1]*?|\\W)(?:\\b|[a-c1]{1,3}?)","replacement":"<${0}>","result":"<c->b_a","text":"c-b_a"}
+{"kind":"match","matches":[],"pattern":"[ab][^a]+?\\w","text":"ßssẞ"}
+{"kind":"match","matches":[["a_1"]],"pattern":"[ab][^a]+?\\w","text":"ba_1 a"}
+{"kind":"split","pattern":"[ab][^a]+?\\w","pieces":["",""],"text":"a\nb"}
+{"kind":"replace","pattern":"[ab][^a]+?\\w","replacement":"-","result":"-","text":"a\nb"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"(?i:(?m)|s|A)??","text":"ba_1 a"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"(?i:(?m)|s|A)??","text":"aab"}
+{"kind":"split","pattern":"(?i:(?m)|s|A)??","pieces":["a","a","b"],"text":"aab"}
+{"kind":"replace","pattern":"(?i:(?m)|s|A)??","replacement":"-","result":"-ß-s-s-ẞ-","text":"ßssẞ"}
+{"kind":"match","matches":[[""],[""],[""],[""],["b"],[""],[""]],"pattern":"b*","text":"  a.b  "}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"b*","text":"ßssẞ"}
+{"kind":"split","pattern":"b*","pieces":["a","a",""],"text":"aab"}
+{"kind":"replace","pattern":"b*","replacement":"<${0}>","result":"<>a<b>c<>a<b>c<>","text":"abcabc"}
+{"kind":"match","matches":[],"pattern":"_+?","text":"a\nb"}
+{"kind":"match","matches":[],"pattern":"_+?","text":"ßssẞ"}
+{"kind":"split","pattern":"_+?","pieces":["Kk Sſ"],"text":"Kk Sſ"}
+{"kind":"replace","pattern":"_+?","replacement":"$$","result":"c-b$a","text":"c-b_a"}
+{"kind":"match","matches":[["  "],["."],["  "]],"pattern":"(?s:\\W|.(?s:a|k)|\\W\\s(?i))+","text":"  a.b  "}
+{"kind":"match","matches":[["aa"]],"pattern":"(?s:\\W|.(?s:a|k)|\\W\\s(?i))+","text":"aaa"}
+{"kind":"split","pattern":"(?s:\\W|.(?s:a|k)|\\W\\s(?i))+","pieces":[""],"text":""}
+{"kind":"replace","pattern":"(?s:\\W|.(?s:a|k)|\\W\\s(?i))+","replacement":"-","result":"-ss-","text":"ßssẞ"}
+{"kind":"match","matches":[],"pattern":"k","text":"abcabc"}
+{"kind":"match","matches":[],"pattern":"k","text":"aAb"}
+{"kind":"split","pattern":"k","pieces":["a"],"text":"a"}
+{"kind":"replace","pattern":"k","replacement":"<${0}>","result":"  a.b  ","text":"  a.b  "}
+{"kind":"match","matches":[],"pattern":"(?P<g0>1+|- {1,3}?)b(?i:(?i:\\P{L}|\\z)?)","text":"abc"}
+{"kind":"match","matches":[],"pattern":"(?P<g0>1+|- {1,3}?)b(?i:(?i:\\P{L}|\\z)?)","text":"a\nb"}
+{"kind":"split","pattern":"(?P<g0>1+|- {1,3}?)b(?i:(?i:\\P{L}|\\z)?)","pieces":["aAb"],"text":"aAb"}
+{"kind":"replace","pattern":"(?P<g0>1+|- {1,3}?)b(?i:(?i:\\P{L}|\\z)?)","replacement":"${g0}","result":"  a.b  ","text":"  a.b  "}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"b?","text":"ßssẞ"}
+{"kind":"match","matches":[[""],[""],["b"],[""],[""]],"pattern":"b?","text":"c-b_a"}
+{"kind":"split","pattern":"b?","pieces":["K","k"," ","S","ſ"],"text":"Kk Sſ"}
+{"kind":"replace","pattern":"b?","replacement":"$$","result":"$a$c$a$c$","text":"abcabc"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"\\z??","text":"aab"}
+{"kind":"match","matches":[[""]],"pattern":"\\z??","text":""}
+{"kind":"split","pattern":"\\z??","pieces":["a","b","c"],"text":"abc"}
+{"kind":"replace","pattern":"\\z??","replacement":"<${0}>","result":"<>a<>\n<>b<>","text":"a\nb"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"\\p{Lu}*?","text":"abcabc"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""]],"pattern":"\\p{Lu}*?","text":"1a2b"}
+{"kind":"split","pattern":"\\p{Lu}*?","pieces":["A","B","-","a","b","\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"\\p{Lu}*?","replacement":"$$","result":"$ß$s$s$ẞ$","text":"ßssẞ"}
+{"kind":"match","matches":[["s"],["s"]],"pattern":"s","text":"ßssẞ"}
+{"kind":"match","matches":[],"pattern":"s","text":"c-b_a"}
+{"kind":"split","pattern":"s","pieces":["aAb"],"text":"aAb"}
+{"kind":"replace","pattern":"s","replacement":"-","result":"a","text":"a"}
+{"kind":"match","matches":[],"pattern":"ß+","text":"aab"}
+{"kind":"match","matches":[],"pattern":"ß+","text":"abc"}
+{"kind":"split","pattern":"ß+","pieces":["  a.b  "],"text":"  a.b  "}
+{"kind":"replace","pattern":"ß+","replacement":"<${0}>","result":"a\nb","text":"a\nb"}
+{"kind":"match","matches":[["aaa"]],"pattern":"[ab]*","text":"aaa"}
+{"kind":"match","matches":[["a"],["b"]],"pattern":"[ab]*","text":"aAb"}
+{"kind":"split","pattern":"[ab]*","pieces":["","_","1"," ",""],"text":"ba_1 a"}
+{"kind":"replace","pattern":"[ab]*","replacement":"-","result":"-c-","text":"abc"}
+{"kind":"match","matches":[[""],[""],[""]],"pattern":"s*","text":"ab"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"s*","text":"abc"}
+{"kind":"split","pattern":"s*","pieces":["c","-","b","_","a"],"text":"c-b_a"}
+{"kind":"replace","pattern":"s*","replacement":"$$","result":"$a$b$c$a$b$c$","text":"abcabc"}
+{"kind":"match","matches":[[""],[""],["b"]],"pattern":"b{0,2}","text":"aAb"}
+{"kind":"match","matches":[[""],["b"],[""]],"pattern":"b{0,2}","text":"abc"}
+{"kind":"split","pattern":"b{0,2}","pieces":[" "," ","a","."," "," "],"text":"  a.b  "}
+{"kind":"replace","pattern":"b{0,2}","replacement":"<${0}>","result":"<>a<>A<b>","text":"aAb"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"(?i:(?s)|A|(?i:[ab])?)","text":"aab"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""]],"pattern":"(?i:(?s)|A|(?i:[ab])?)","text":"Kk Sſ"}
+{"kind":"split","pattern":"(?i:(?s)|A|(?i:[ab])?)","pieces":["1","a","2","b"],"text":"1a2b"}
+{"kind":"replace","pattern":"(?i:(?s)|A|(?i:[ab])?)","replacement":"$$","result":"$A$B$-$a$b$\n$","text":"AB-ab\n"}
+{"kind":"match","matches":[],"pattern":"aß","text":"  a.b  "}
+{"kind":"match","matches":[],"pattern":"aß","text":"aab"}
+{"kind":"split","pattern":"aß","pieces":["  a.b  "],"text":"  a.b  "}
+{"kind":"replace","pattern":"aß","replacement":"-","result":"ab","text":"ab"}
+{"kind":"match","matches":[[""]],"pattern":"(?s:(?i:$|K*)\\z)","text":""}
+{"kind":"match","matches":[[""]],"pattern":"(?s:(?i:$|K*)\\z)","text":"aAb"}
+{"kind":"split","pattern":"(?s:(?i:$|K*)\\z)","pieces":["ba_1 a"],"text":"ba_1 a"}
+{"kind":"replace","pattern":"(?s:(?i:$|K*)\\z)","replacement":"-","result":"aaa-","text":"aaa"}
+{"kind":"match","matches":[[""],[""],[""],[""]],"pattern":"(?:-){0,2}","text":"abc"}
+{"kind":"match","matches":[[""]],"pattern":"(?:-){0,2}","text":""}
+{"kind":"split","pattern":"(?:-){0,2}","pieces":["a","\n","b"],"text":"a\nb"}
+{"kind":"replace","pattern":"(?:-){0,2}","replacement":"<${0}>","result":"<> <> <>a<>.<>b<> <> <>","text":"  a.b  "}
+{"kind":"match","matches":[],"pattern":"(?m: )","text":"aab"}
+{"kind":"match","matches":[],"pattern":"(?m: )","text":""}
+{"kind":"split","pattern":"(?m: )","pieces":["aab"],"text":"aab"}
+{"kind":"replace","pattern":"(?m: )","replacement":"<${0}>","result":"Kk< >Sſ","text":"Kk Sſ"}
+{"kind":"match","matches":[],"pattern":"(?-i)ß*1[a-c1]{1,}b\\P{L} {0,2}","text":"ba_1 a"}
+{"kind":"match","matches":[],"pattern":"(?-i)ß*1[a-c1]{1,}b\\P{L} {0,2}","text":"aAb"}
+{"kind":"split","pattern":"(?-i)ß*1[a-c1]{1,}b\\P{L} {0,2}","pieces":["abc"],"text":"abc"}
+{"kind":"replace","pattern":"(?-i)ß*1[a-c1]{1,}b\\P{L} {0,2}","replacement":"$$","result":"Kk Sſ","text":"Kk Sſ"}
+{"kind":"match","matches":[["A"],["B"],["-"],["b"],["\n"]],"pattern":"[^a]{1,3}?","text":"AB-ab\n"}
+{"kind":"match","matches":[["b"],["c"]],"pattern":"[^a]{1,3}?","text":"abc"}
+{"kind":"split","pattern":"[^a]{1,3}?","pieces":[""],"text":""}
+{"kind":"replace","pattern":"[^a]{1,3}?","replacement":"<${0}>","result":"a<b><c>a<b><c>","text":"abcabc"}
+{"kind":"match","matches":[],"pattern":"\\W+","text":"a"}
+{"kind":"match","matches":[],"pattern":"\\W+","text":"aab"}
+{"kind":"split","pattern":"\\W+","pieces":["AB","ab",""],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"\\W+","replacement":"$$","result":"a","text":"a"}
+{"kind":"match","matches":[[""]],"pattern":"_??","text":""}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""]],"pattern":"_??","text":"AB-ab\n"}
+{"kind":"split","pattern":"_??","pieces":["a","a","a"],"text":"aaa"}
+{"kind":"replace","pattern":"_??","replacement":"-","result":"-c---b-_-a-","text":"c-b_a"}
+{"kind":"match","matches":[["  "," "],[".","."],["  "," "]],"pattern":"(?P<g0>\\W){1,}","text":"  a.b  "}
+{"kind":"match","matches":[["\n","\n"]],"pattern":"(?P<g0>\\W){1,}","text":"a\nb"}
+{"kind":"split","pattern":"(?P<g0>\\W){1,}","pieces":["abc"],"text":"abc"}
+{"kind":"replace","pattern":"(?P<g0>\\W){1,}","replacement":"${g0}","result":"c-b_a","text":"c-b_a"}
+{"kind":"match","matches":[["a"],["A"],["b"]],"pattern":"(?: +|a?ß+?-[\\w-]??[a-c1]s|(?:(?:\\P{L}|.)))","text":"aAb"}
+{"kind":"match","matches":[["a"],["a"],["b"]],"pattern":"(?: +|a?ß+?-[\\w-]??[a-c1]s|(?:(?:\\P{L}|.)))","text":"aab"}
+{"kind":"split","pattern":"(?: +|a?ß+?-[\\w-]??[a-c1]s|(?:(?:\\P{L}|.)))","pieces":["","","","",""],"text":"ßssẞ"}
+{"kind":"replace","pattern":"(?: +|a?ß+?-[\\w-]??[a-c1]s|(?:(?:\\P{L}|.)))","replacement":"-","result":"---","text":"abc"}
+{"kind":"match","matches":[],"pattern":"1","text":"abcabc"}
+{"kind":"match","matches":[],"pattern":"1","text":"Kk Sſ"}
+{"kind":"split","pattern":"1","pieces":["abc"],"text":"abc"}
+{"kind":"replace","pattern":"1","replacement":"$$","result":"ab","text":"ab"}
+{"kind":"match","matches":[],"pattern":"ſ{1,3}?","text":"aaa"}
+{"kind":"match","matches":[],"pattern":"ſ{1,3}?","text":"c-b_a"}
+{"kind":"split","pattern":"ſ{1,3}?","pieces":["c-b_a"],"text":"c-b_a"}
+{"kind":"replace","pattern":"ſ{1,3}?","replacement":"-","result":"AB-ab\n","text":"AB-ab\n"}
+{"kind":"match","matches":[],"pattern":"(?i:\\d{2})[ab]{1,}s","text":"aab"}
+{"kind":"match","matches":[],"pattern":"(?i:\\d{2})[ab]{1,}s","text":"aaa"}
+{"kind":"split","pattern":"(?i:\\d{2})[ab]{1,}s","pieces":["ab"],"text":"ab"}
+{"kind":"replace","pattern":"(?i:\\d{2})[ab]{1,}s","replacement":"<${0}>","result":"abc","text":"abc"}
+{"kind":"match","matches":[["A"],["B"],["ab"]],"pattern":"(?m:[a-c1]+|\\w)","text":"AB-ab\n"}
+{"kind":"match","matches":[["a"],["b"]],"pattern":"(?m:[a-c1]+|\\w)","text":"  a.b  "}
+{"kind":"split","pattern":"(?m:[a-c1]+|\\w)","pieces":[""],"text":""}
+{"kind":"replace","pattern":"(?m:[a-c1]+|\\w)","replacement":"$$","result":"$","text":"a"}
+{"kind":"match","matches":[],"pattern":"([a-c1]ßſ{1,3}?\\W)","text":"ba_1 a"}
+{"kind":"match","matches":[],"pattern":"([a-c1]ßſ{1,3}?\\W)","text":"a"}
+{"kind":"split","pattern":"([a-c1]ßſ{1,3}?\\W)","pieces":["AB-ab\n"],"text":"AB-ab\n"}
+{"kind":"replace","pattern":"([a-c1]ßſ{1,3}?\\W)","replacement":"$$","result":"abcabc","text":"abcabc"}
+{"kind":"match","matches":[[""],[""],[""],[""],[""],[""],[""],[""]],"pattern":"(?m:-){0,2}","text":"  a.b  "}
+{"kind":"match","matches":[[""],[""]],"pattern":"(?m:-){0,2}","text":"a"}
+{"kind":"split","pattern":"(?m:-){0,2}","pieces":["a","A","b"],"text":"aAb"}
+{"kind":"replace","pattern":"(?m:-){0,2}","replacement":"<${0}>","result":"<>a<>b<>","text":"ab"}
+{"kind":"match","matches":[],"pattern":"[^a]{1,3}?(?-i)","text":"aaa"}
+{"kind":"match","matches":[],"pattern":"[^a]{1,3}?(?-i)","text":"a"}
+{"kind":"split","pattern":"[^a]{1,3}?(?-i)","pieces":["a"],"text":"a"}
+{"kind":"replace","pattern":"[^a]{1,3}?(?-i)","replacement":"-","result":"","text":""}
