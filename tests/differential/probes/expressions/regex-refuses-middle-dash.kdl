@@ -1,0 +1,21 @@
+// probes/expressions/regex-refuses-middle-dash.kdl -- a `-` between two ranges.
+//
+// A `-` inside a class must be first, last, or escaped.
+// Both libraries read the second `-` of `[a-c-e]` as literal,
+// which reads too much like a range to take.
+//
+// Both engines refuse it, so there is no answer file beside this probe:
+// the reference because it has no `regex` module yet, which `regex-module`
+// in `divergences.toml` registers, and this engine for the pattern.
+// Go's `regexp` takes it, so the reference's module must refuse it itself.
+// See doc/expressions.md#regex.
+
+report name="expressions/regex-refuses-middle-dash" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=20 {
+      field expr=#"str(regex.test('[a-c-e]', '-'))"# left=0 top=0 width=400 height=12 stretch=#true
+    }
+  }
+}

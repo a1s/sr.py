@@ -93,7 +93,7 @@
 # about the fold of a group with no title, `fold-without-a-title`.
 #
 # After `v0.3.0` came one decision about date formats,
-# `strftime-date-formats`.
+# `strftime-date-formats`, and one about patterns, `regex-module`.
 #
 # The milestone numbers:
 #   M0: Scaffold and oracle
@@ -1343,4 +1343,38 @@ affects = [
     "probe/expressions/date-format-literal",
     "probe/expressions/date-parse",
     "validate/probe/expressions/date-parse",
+]
+
+[[divergence]]
+id = "regex-module"
+summary = "a `regex` module is predeclared here and absent in the reference"
+reason = """\
+doc/expressions.md#regex adds a module of six functions over RE2 \
+patterns: `test`, `extract`, `extract_all`, `replace`, `split`, and \
+`escape`.  Where Python's `re` and Go's `regexp` read a pattern two \
+ways, the dialect fixes one, which is Go's but for the replacement \
+grammar, and refuses what either library cannot do or would read \
+another way.  The reference builds none of these templates, since \
+`regex` is not a name it has.  The two checks agree on each of them: \
+this engine checks a pattern when the function runs, not at load, \
+and the reference's check does not resolve names.  The seventeen \
+`probe/expressions/regex-refuses-*` are not listed either: both \
+engines refuse those templates, which is their answer, and each one \
+holds a construct Go's `regexp` takes, so the reference's module must \
+refuse it itself.  It is a decision rather than a defect, and the \
+reference is the side that changes.\
+"""
+ticket = "0.4.0: patterns, expressions.md#regex"
+since = "2026-12-13"
+affects = [
+    "probe/expressions/regex-test",
+    "probe/expressions/regex-flags",
+    "probe/expressions/regex-classes",
+    "probe/expressions/regex-fold",
+    "probe/expressions/regex-extract",
+    "probe/expressions/regex-iteration",
+    "probe/expressions/regex-split",
+    "probe/expressions/regex-replace",
+    "probe/expressions/regex-escape",
+    "probe/expressions/regex-limits",
 ]

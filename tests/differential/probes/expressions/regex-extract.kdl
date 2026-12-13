@@ -1,0 +1,29 @@
+// probes/expressions/regex-extract.kdl -- the shape of what `regex.extract` returns.
+//
+// A registered divergence: the reference has no `regex` module yet and
+// refuses the template.  See `divergences.toml`, entry `regex-module`.
+//
+// A pattern with no group gives the match's text, one with one group
+// gives that group's, and one with more gives a tuple.  `None` is no
+// match, and a group that took no part in it.  A repeated group gives
+// its last repetition, and a choice takes its first option that leads
+// to a match, not its longest.
+
+report name="expressions/regex-extract" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=200 {
+      field expr=#"str(regex.extract(r'\d+', 'a12b345'))"#              left=0 top=0 width=400 height=12 stretch=#true  // 12
+      field expr=#"repr(regex.extract(r'\d+', 'ab'))"#                  left=0 top=20 width=400 height=12 stretch=#true  // None: no match
+      field expr=#"str(regex.extract(r'(\d+)kg', '5kg'))"#              left=0 top=40 width=400 height=12 stretch=#true  // 5: the group
+      field expr=#"repr(regex.extract('(a)|b', 'b'))"#                  left=0 top=60 width=400 height=12 stretch=#true  // None: it took no part
+      field expr=#"repr(regex.extract('(a+)(b+)?', 'aac'))"#            left=0 top=80 width=400 height=12 stretch=#true  // ("aa", None)
+      field expr=#"repr(regex.extract('(a|b)*', 'ab'))"#                left=0 top=100 width=400 height=12 stretch=#true  // "b": the last repetition
+      field expr=#"repr(regex.extract('(a|ab)(c|bcd)(d*)', 'abcd'))"#   left=0 top=120 width=400 height=12 stretch=#true  // ("a", "bcd", "")
+      field expr=#"repr(regex.extract(r'(?P<year>\d{4})', 'in 2005'))"# left=0 top=140 width=400 height=12 stretch=#true  // "2005"
+      field expr=#"repr(regex.extract_all(r'(\w)=(\d)', 'a=1 b=2'))"#   left=0 top=160 width=400 height=12 stretch=#true  // [("a", "1"), ("b", "2")]
+      field expr=#"repr(regex.extract_all(r'\d', 'none'))"#             left=0 top=180 width=400 height=12 stretch=#true  // []
+    }
+  }
+}

@@ -4,12 +4,12 @@ Three things live here, and they are one subject: the environment
 a compiled expression runs in.
 
 * **The globals.**  doc/expressions.md#modules-and-builtins lists
-  the Starlark builtins the dialect keeps, the `math` and `time` modules,
-  and the four names the engine predeclares -- `format`, `strftime`,
-  `decimal` and `quantize`.  Nothing else is reachable: a compiled
-  expression is given this table and an empty ``__builtins__``, so
-  ``open`` and ``__import__`` are not names that fail, they are names
-  that were never there.
+  the Starlark builtins the dialect keeps, the `math`, `time`,
+  and `regex` modules, and the four names the engine predeclares:
+  `format`, `strftime`, `decimal`, and `quantize`.  Nothing else
+  is reachable: a compiled expression is given this table and
+  an empty ``__builtins__``, so ``open`` and ``__import__``
+  are not names that fail, they are names that were never there.
 
 * **The methods.**  A whitelist per type rather than Python's ``getattr``,
   which is what keeps ``"".join.__globals__`` out of the language and
@@ -39,6 +39,7 @@ from typing import Any, Final
 from sr.errors import ExpressionError
 from sr.expr import golayout
 from sr.expr.fmt import format_value, interpolate
+from sr.expr.regex import REGEX
 from sr.expr.strftime import strftime, strptime
 from sr.expr.values import (
     CALLABLE_NAMES,
@@ -1542,7 +1543,7 @@ TIME: Final = Namespace(
 
 
 # Every name an expression may use without one being supplied to it:
-# the builtins doc/expressions.md keeps, the two modules, and the four
+# the builtins doc/expressions.md keeps, the three modules, and the four
 # names the engine predeclares.  `print` is absent, as the specification
 # says, and so is everything Python would otherwise have put in scope.
 GLOBALS: Final[dict[str, Any]] = {
@@ -1571,6 +1572,7 @@ GLOBALS: Final[dict[str, Any]] = {
     "ord": ord,
     "quantize": quantize,
     "range": range,
+    "regex": REGEX,
     "repr": starlark_repr,
     "reversed": sr_reversed,
     "round": sr_round,
@@ -1593,7 +1595,7 @@ GLOBALS: Final[dict[str, Any]] = {
 # the refusal `frozen` returns for one that may not.
 CALLABLE_NAMES.update(
     (function, name)
-    for table in (GLOBALS, MATH.members, TIME.members)
+    for table in (GLOBALS, MATH.members, TIME.members, REGEX.members)
     for name, function in table.items()
     if callable(function)
 )

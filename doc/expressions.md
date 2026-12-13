@@ -70,7 +70,8 @@ Resolution order, first match wins:
 
 1. [Predefined variables](#predefined-variables) — `PAGE_NUMBER`, `THIS`,
    and the rest.
-2. [Modules and builtins](#modules-and-builtins) — `math`, `time`, `format`, …
+2. [Modules and builtins](#modules-and-builtins) — `math`, `time`, `regex`,
+   `format`, …
 3. `parameter` names. A parameter's value has the type its
    [declaration](template.md#parameter) gives, whether the caller
    gave it as text or as a Python value, or it came from `default`
@@ -413,6 +414,206 @@ from the text, and `%Z` takes UTC from a name that spells it.
 time.parse_time("24.05.2005", format="%d.%m.%Y")
 time.parse_time("24 May 2005 10:53PM +03:00", format="%d %B %Y %I:%M%p %z")
 ```
+
+### `regex`
+
+| Function | Returns |
+|---|---|
+| `regex.test(pattern, text)` | `True` when the pattern matches somewhere in the text |
+| `regex.extract(pattern, text)` | the first match, or `None` |
+| `regex.extract_all(pattern, text)` | every match, as a list |
+| `regex.replace(pattern, text, replacement)` | the text with every match replaced |
+| `regex.split(pattern, text)` | the pieces between the matches, as a list |
+| `regex.escape(text)` | a pattern that matches the text literally |
+
+A pattern is written in the syntax [Patterns](#patterns) gives,
+and flags go inside it. The pattern comes first in every function,
+and the arguments may also be given by name: `pattern`, `text`,
+and `replacement`. Each must be a string. Anything else is an error
+that names the function, the argument, and the type, as in
+`regex.test() wants a string text, got NoneType`, so a `nullable`
+field needs a guard: `code and regex.test(p, code)`.
+
+```
+regex.test(r'^\d{4}$', code)                     # "2005" yes, "2005\n" no
+regex.extract(r'\d+', 'Room 12b')                # "12"
+regex.extract(r'(\d{4})-(\d{2})', '2005-05-24')  # ("2005", "05")
+regex.extract_all(r'(\w+)=(\w+)', 'a=1, b=2')    # [("a", "1"), ("b", "2")]
+regex.replace(r'\s+', name, ' ')                 # one space between words
+regex.replace(r'(\d{2})\.(\d{2})\.(\d{4})', d, '$3-$2-$1')
+regex.split(r'[,;]\s*', 'a, b;c')                # ["a", "b", "c"]
+regex.test('^' + regex.escape(prefix) + r'\d+$', code)
+```
+
+`regex.test` is true for a match anywhere in the text. To match
+the whole text, anchor the pattern with `^` and `$`: `$` is the end
+of the text, and never the place before a final newline.
+
+`regex.extract` gives the first match in a shape the pattern decides:
+the match's text when the pattern has no group, that group's text
+when it has one, and a tuple of the groups' texts when it has more.
+`(?:...)` is not a group for this count, and a named group is.
+A group that took no part in the match is `None`, and so is the result
+when nothing matches, so for a pattern with one group `regex.test`
+is what tells the two apart. An empty match is `""`, which is false:
+where a pattern can match empty, compare the result with `None`.
+`regex.extract_all` gives every match, left to right, each in the
+same shape.
+
+`regex.extract_all`, `regex.replace`, and `regex.split` find their
+matches by one rule. After a match, the next search starts where it
+ended, or one character later if the match was empty, and an empty
+match that starts where the previous one ended is left out. So `x*`
+in `abxd` matches `""`, `""`, `x`, and `""`, and replacing it with `-`
+gives `-a-b-d-`. Python's `re` keeps the empty match the rule leaves
+out, and would give `-a-b--d-`.
+
+`regex.split` cuts the text at each match. An empty match at the very
+start or end of the text cuts nothing, a group adds nothing to the
+result, and an empty text is one empty piece. So `regex.split('x*', 'axb')`
+is `["a", "b"]`, and `regex.split(',', 'a,b,')` is `["a", "b", ""]`.
+
+A replacement is literal text, except for `$`:
+
+| In the replacement | Stands for |
+|---|---|
+| `$` and digits, as in `$1` or `$12` | the group with that number; `$0` is the whole match |
+| `${1}`, `${name}` | the group with that number or name |
+| `$$` | one `$` |
+
+The digits after a bare `$` are one number, as many as there are,
+so `$1x` is group 1 and then `x`, and `${1}0` is group 1 and then `0`.
+Any other `$` is an error, and so is a group the pattern does not have.
+Both are checked on every call, whether the text has a match or not,
+so a template whose replacement is wrong fails on its first record.
+A group that took no part in the match is empty text, and a backslash
+is literal.
+
+`regex.escape` puts a backslash before each of `\ . + * ? ( ) | [ ] { } ^ $`
+and leaves every other character as it is, so the pattern it gives
+matches the text and nothing else.
+
+A pattern goes through three readers: KDL, then Starlark, then the
+pattern syntax. Starlark refuses an escape it does not know, so `'\d'`
+does not compile ([Literals](#literals)). Write a pattern as a raw
+Starlark string, and the expression as a raw KDL string, so that
+neither reader touches a backslash:
+
+```kdl
+field expr=#"regex.replace(r'\s+', name, ' ')"# width=200 height=12
+```
+
+In an ordinary KDL string every backslash is doubled:
+`expr="regex.replace(r'\\s+', name, ' ')"`.
+
+### Patterns
+
+The syntax is RE2's, the one Go's `regexp` reads, with the refusals
+below. A pattern is checked when its function runs, as a date format
+in an expression is, and a refused one is an error that names the
+function, the pattern, and where in it the trouble starts.
+
+| Construct | Matches |
+|---|---|
+| any character but `\ . + * ? ( ) \| [ { ^ $` | itself |
+| `\` and an ASCII character that is not a letter or a digit | that character |
+| `\a` `\f` `\t` `\n` `\r` `\v` | bell, form feed, tab, newline, carriage return, vertical tab |
+| `\x` and two hex digits, `\x{` hex digits `}` | the character with that code point |
+| `.` | any character but a newline; with the `s` flag, any character |
+| `[...]`, `[^...]` | a class, and its complement |
+| `\d` `\D` | an ASCII digit, and anything else |
+| `\s` `\S` | tab, newline, form feed, carriage return, or space, and anything else |
+| `\w` `\W` | an ASCII letter, digit, or underscore, and anything else |
+| `\p{..}` `\P{..}` | a character in a Unicode general category, such as `L`, `Lu`, `LC`, or `Cn`, and anything else; `C` holds `Cn`, the unassigned code points, `Any` is every character, and a `^` before the name complements it, so `\p{^L}` is `\P{L}` |
+| `^` `$` | the start and the end of the text; with the `m` flag, of a line |
+| `\A` `\z` | the start and the end of the text, whatever the flags |
+| `\b` `\B` | an ASCII word boundary, and anything else |
+| `(...)` | a group |
+| `(?P<name>...)`, `(?<name>...)` | a named group; the name is ASCII letters, digits, and underscores, and does not start with a digit |
+| `(?:...)` | a group that captures nothing |
+| `(?flags)`, `(?flags:...)` | flags from `i`, `m`, and `s` to turn on, then optionally `-` and flags to turn off |
+| `*` `+` `?` `{n}` `{n,}` `{n,m}` | repetition, longest first |
+| any of those followed by `?` | repetition, shortest first |
+| `a\|b` | either; the first that leads to a match wins |
+
+Inside a class go single characters, ranges such as `a-z`, the escapes
+above, and `\d`, `\s`, `\w`, `\p{..}`, and their complements. A `]`
+first in the class is literal, a `-` is literal first, last, or escaped,
+and a `[` must be escaped. There are no set operations: `[a&&b]` is
+`a`, `&`, or `b`.
+
+A flag group with no `:` holds to the end of the group it is in,
+across a `|`. So in `(a(?i)b|c)d`, the `b` and the `c` ignore case
+and the `d` does not.
+
+Python's `re` and Go's `regexp` read some patterns two ways.
+The dialect fixes one meaning for each:
+
+- `$` is the end of the text, and with `m` the end of a line.
+  `regex.test(r'a$', 'a\n')` is false.
+- Only a newline ends a line, for `.` and for `m`.
+- `\d`, `\s`, `\w`, and `\b` are ASCII. `\w` does not match `Š`,
+  `\d` does not match `٣`, and `\s` matches neither a vertical tab
+  nor a no-break space. For letters beyond ASCII, write `\p{L}`,
+  or `[\p{L}\d_]` for a word character. There is no boundary
+  by Unicode: `\b` falls between `a` and `š`, since `š` is not
+  an ASCII word character.
+- `i` folds case by Unicode's simple case folding, one character
+  to one. `(?i)k` matches the Kelvin sign and `(?i)s` matches `ſ`,
+  but `(?i)i` does not match the dotless `ı`, and `(?i)ss` does not
+  match `ß`.
+- Under `i`, each item of a class is folded before anything is
+  complemented. `(?i)[^k]` matches neither `K` nor the Kelvin sign,
+  and `(?i)\W` does not match `k`.
+
+Which characters are in `\p{L}`, and which fold together, is the
+Unicode database's to say, and each engine reads the version
+it was built with, as for [quoted strings](#quoted-strings).
+
+A pattern may not hold:
+
+- a backreference, `\1` or `(?P=name)`, lookahead or lookbehind,
+  an atomic group, possessive repetition such as `a*+`, a conditional,
+  or a comment, `(?#...)`;
+- the flags `x`, `a`, `L`, `u`, or `U`, or a flag group with no flag,
+  `(?)`;
+- `\Q...\E`, for which `regex.escape` gives the pattern;
+- a POSIX class such as `[[:alpha:]]`, or any other `[` inside a class
+  that is not escaped;
+- `\pL` without braces, which is written `\p{L}`, or any name
+  but a category's short name and `Any`: a script, `\p{Greek}`,
+  a long name, `\p{Letter}`, a short name in another case, `\p{lu}`,
+  `\p{ASCII}`, or `\p{Assigned}`;
+- `\u`, `\U`, or `\N{...}`, for which `\x{...}` is the spelling,
+  an octal escape such as `\101` or `\0`, or `\Z`, which is written `\z`;
+- `\G`, `\C`, `\e`, or a backslash before any other letter or digit
+  the table does not list, or before a character beyond ASCII;
+- a `{` that does not begin a count, as in `a{,3}`, for which `\{`
+  is a literal brace;
+- a range that starts or ends at a class, as in `[\d-z]`,
+  or a `-` inside a class that is not first or last;
+- two groups with one name;
+- a repetition right after a flag group, as in `a(?i)+`;
+- a part that can match empty text, under a repetition that may
+  repeat it more than once, as in `(a*)+`, `(?:\d*|[a-z])+`,
+  `(a?){2}`, or `\b+`. Python's `re` ends such a loop at the first
+  turn that matches empty and Go's `regexp` does not, so the two would
+  match different text. Write the part so that it needs a character,
+  as `(?:\d+|[a-z])+` or `[\da-z]+`. A `?` or a `{0,1}` may still
+  follow such a part;
+- a count above 1000, or counts along nested repetitions whose product
+  is above 1000, where a range counts its upper bound, `{n,}` counts `n`,
+  and `*`, `+`, and `?` do not count, so `(a{10}){100}` is taken and
+  `(a{10}){101}` is not;
+- groups nested more than 100 deep;
+- a `\x` that names a surrogate or a code point above 10FFFF.
+
+How long a match takes is each engine's own. Go's `regexp` takes time
+in proportion to the text. Python's `re` backtracks, so in an engine
+built on it a pattern that repeats a repetition of the same text,
+such as `(a+)+$`, takes time that doubles with each character of a text
+it does not match: close to a second at 24 characters. Write such
+a pattern without the nesting, as `a+$`.
 
 ### `format`
 

@@ -45,12 +45,13 @@ def test_the_four_predeclared_names_are_in_scope() -> None:
     assert {"format", "strftime", "decimal", "quantize"} <= set(GLOBALS)
 
 
-def test_the_two_modules_are_in_scope_and_nothing_else_is() -> None:
+def test_the_three_modules_are_in_scope_and_nothing_else_is() -> None:
     assert set(GLOBALS) - set(DECLARED) == {
         "decimal",
         "format",
         "math",
         "quantize",
+        "regex",
         "strftime",
         "time",
     }

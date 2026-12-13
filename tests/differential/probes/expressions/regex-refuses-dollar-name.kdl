@@ -1,0 +1,21 @@
+// probes/expressions/regex-refuses-dollar-name.kdl -- a group named in a replacement without braces.
+//
+// A replacement names a group by number after `$`, or by name in
+// `${name}`.  Go's `Expand` reads `$n` as the group named `n`;
+// the dialect refuses any other `$`, so that `$1x` has one reading.
+//
+// Both engines refuse it, so there is no answer file beside this probe:
+// the reference because it has no `regex` module yet, which `regex-module`
+// in `divergences.toml` registers, and this engine for the pattern.
+// Go's `regexp` takes it, so the reference's module must refuse it itself.
+// See doc/expressions.md#regex.
+
+report name="expressions/regex-refuses-dollar-name" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=20 {
+      field expr=#"regex.replace('(?P<n>a)', 'a', '$n')"# left=0 top=0 width=400 height=12 stretch=#true
+    }
+  }
+}
