@@ -719,3 +719,54 @@ report name="host" {{
     loaded = load(host, Options(accepted=frozenset({"wobble"})))
     assert loaded.ok, joined(loaded)
     assert not loaded.warnings
+
+
+# -- date formats -------------------------------------------------------
+
+
+def test_a_date_format_that_cannot_read_is_reported_once() -> None:
+    """The default is not read with a format that cannot read it."""
+    loaded = built(
+        declarations='parameter "due" type="date" format="%d.%Q" default="31.12.2005"'
+    )
+    assert len(loaded.errors) == 1, joined(loaded)
+    (error,) = loaded.errors
+    assert error.message == "not a date format: unknown directive %Q in '%d.%Q'"
+    assert (str(error.location.path), error.location.prop) == (
+        'report > parameter "due"',
+        "format",
+    )
+
+
+def test_a_member_s_date_format_is_checked_when_the_template_loads() -> None:
+    loaded = built(declarations='records { member "at" type="datetime" format="%H%" }')
+    assert len(loaded.errors) == 1, joined(loaded)
+    assert loaded.errors[0].message == "not a date format: a trailing % in '%H%'"
+
+
+def test_a_date_format_with_no_directive_is_refused_at_load() -> None:
+    """A Go layout a template carries from before is one, and is said to be."""
+    loaded = built(
+        declarations='parameter "due" type="date" format="02.01.2006" '
+        'default="31.12.2005"'
+    )
+    props = [one.location.prop for one in loaded.errors]
+    assert props == ["format"], joined(loaded)
+    assert loaded.errors[0].message.startswith(
+        "not a date format: no directive in '02.01.2006'"
+    )
+
+
+def test_an_empty_date_format_is_none() -> None:
+    """The value is RFC 3339, as it is with no format at all."""
+    declared = 'parameter "due" type="date" format="" default="2005-12-31"'
+    loaded = built(declarations=declared)
+    assert loaded.ok, joined(loaded)
+
+
+def test_a_format_on_a_type_that_is_not_a_date_is_reported_once() -> None:
+    """The validator says the format is misplaced, and that is all."""
+    loaded = built(declarations='parameter "count" type="int" format="%Q"')
+    assert [one.message for one in loaded.errors] == [
+        "format reads a date, and this parameter is a int"
+    ]

@@ -1,11 +1,14 @@
 """Go reference-time layouts: a time to text, and text back to a time.
 
-doc/expressions.md gives ``.format`` a **Go reference-time layout**,
-where the pattern is an example date rather than a set of directives:
-``"02.01.2006"`` means day, dot, month, dot, four-digit year, because
-2 January 2006 is the reference.  ``time.parse_time`` reads the same
-patterns, and RFC 3339 -- the default for parsing a `datetime` parameter
-and for reading a `datetime` member -- is itself one of them.
+No template spells one.  A date format a template gives takes strftime
+directives, which :mod:`sr.expr.strftime` reads and writes.  What is
+left here is the handful of fixed spellings the engine reads and writes
+on its own account, which are Go's because the reference's are:
+RFC 3339, the default for ``time.parse_time`` and for a ``date`` or
+``datetime`` with no ``format``, and what ``str`` makes of a time.
+A layout is an example date rather than a set of directives:
+``"2006-01-02"`` means four-digit year, dash, month, dash, day,
+because 2 January 2006 is the reference.
 
 The reference moment is 15:04:05 on Monday 2 January 2006, -0700,
 and the digits it is spelled with are what the tokens are::
@@ -27,6 +30,7 @@ so that ``values`` may import it and it need import nothing.
 
 from __future__ import annotations
 
+import calendar
 import re
 from datetime import datetime, timedelta, timezone, tzinfo
 from functools import lru_cache
@@ -165,6 +169,25 @@ UTC_NAMES = frozenset({"UTC", "GMT", "UT", "Z"})
 
 LETTERS = re.compile(r"[A-Za-z]+")
 
+# The shapes the engine's own layouts are almost always given,
+# which :meth:`datetime.fromisoformat` reads to the same moment
+# several times quicker than :func:`parse_layout` scans them.
+# That reader is more lenient than Go's: it takes hour 24 as the next
+# midnight, and a dozen ISO 8601 spellings RFC 3339 does not have.
+# So it is handed only text of exactly these shapes, each clock field
+# in its range, and anything else goes the long way, a refusal included.
+ISO_DAY = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+ISO_CLOCK = (
+    r"T(?:[01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}"
+    r"(?:\.(?P<fraction>[0-9]+))?"
+)
+ISO_OFFSET = r"(?P<zone>Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
+SHORTCUTS = {
+    "2006-01-02": re.compile(ISO_DAY),
+    "2006-01-02T15:04:05": re.compile(ISO_DAY + ISO_CLOCK),
+    RFC3339: re.compile(ISO_DAY + ISO_CLOCK + ISO_OFFSET),
+}
+
 # How many layouts :func:`split_layout` keeps split.  A report uses
 # a handful, and reads or writes a time with one of them per value.
 LAYOUTS_KEPT = 256
@@ -194,8 +217,7 @@ def split_layout(layout: str) -> tuple[tuple[str, str], ...]:
                 # Go's rule: a fractional second is a point or comma and
                 # then digits *to the end of the run*.  `02.01.2006` is a
                 # day, a point and a month, not a day and one digit of
-                # fraction, and it is the layout doc/template.md#parameter
-                # writes a European date with.
+                # fraction.
                 continue
             if literal:
                 chunks.append(("literal", "".join(literal)))
@@ -251,6 +273,49 @@ def is_digit(text: str, index: int) -> bool:
         return False
     character = text[index]
     return character.isascii() and character.isdigit()
+
+
+def field_refusal(
+    error: ValueError,
+    year: int,
+    month: int,
+    day: int,
+    hour: int = 0,
+    minute: int = 0,
+    second: int = 0,
+) -> str:
+    """Return why calendar fields name no time, in this engine's words.
+
+    Python words its refusal differently from one version to the next:
+    3.14 says which range a day is outside, and 3.11 to 3.13 only that
+    it is out of range.  A diagnostic would then change with the
+    interpreter that builds the report.  The fields are looked at only
+    once Python has refused them, so a time that exists costs nothing.
+
+    Args:
+        error: Python's refusal, said as it is where no field explains it.
+        year: The year, from 1.
+        month: The month, from 1.
+        day: The day of the month, from 1.
+        hour: The hour, from 0.
+        minute: The minute, from 0.
+        second: The second, from 0.
+
+    """
+    if not 1 <= year <= 9999:
+        return f"year {year} is outside 1 to 9999"
+    if not 1 <= month <= 12:
+        return f"month {month} is outside 1 to 12"
+    if not 1 <= day <= calendar.monthrange(year, month)[1]:
+        return f"{LONG_MONTHS[month - 1]} {year} has no day {day}"
+    for name, value, most in (
+        ("hour", hour, 23),
+        ("minute", minute, 59),
+        ("second", second, 59),
+    ):
+        if not 0 <= value <= most:
+            return f"{name} {value} is outside 0 to {most}"
+    return str(error)
 
 
 def nanoseconds(digits: str) -> int:
@@ -581,13 +646,55 @@ def trailing_fraction(
     return read_fraction(reader, rest[0] + "9")
 
 
+def shortcut(
+    layout: str,
+    text: str,
+    location: tzinfo,
+) -> tuple[datetime, int] | None:
+    """Return what a layout reads out of text of its usual shape, or None.
+
+    The answer is the one :func:`parse_layout` gives, got sooner.
+    None means the long way: the layout has no shortcut, the text
+    is not of its shape, or the day the text names does not exist.
+
+    Args:
+        layout: The layout, in Go reference-time spelling.
+        text: The value to read.
+        location: Where a time that names no zone of its own is.
+
+    """
+    shape = SHORTCUTS.get(layout)
+    found = None if shape is None else shape.fullmatch(text)
+    if found is None:
+        return None
+    named = found.groupdict()
+    fraction, zone = named.get("fraction"), named.get("zone")
+    # The fraction left off and `Z` spelled out is what every Python
+    # this engine runs on reads alike, and a datetime holds only six
+    # of the fraction's digits anyway.
+    plain = text[:19]
+    if zone is not None:
+        plain += "+00:00" if zone == "Z" else zone
+    try:
+        moment = datetime.fromisoformat(plain)
+    except ValueError:
+        return None
+    if zone is None:
+        moment = moment.replace(tzinfo=location)
+    if fraction is None:
+        return moment, 0
+    nanosecond = nanoseconds(fraction)
+    return moment.replace(microsecond=nanosecond // 1000), nanosecond
+
+
 def parse_layout(layout: str, text: str, location: tzinfo) -> tuple[datetime, int]:
     """Return the moment a layout reads out of some text.
 
     The result is an aware datetime and the nanoseconds it cannot hold.
     A layout with no zone token leaves the text a wall clock, which
     is read in ``location``; one with a zone token takes the offset
-    from the text, as Go does.
+    from the text, as Go does.  Text of the usual shape for one of the
+    engine's own layouts is read by :func:`shortcut` instead.
 
     Args:
         layout: The layout, in Go reference-time spelling.
@@ -598,6 +705,9 @@ def parse_layout(layout: str, text: str, location: tzinfo) -> tuple[datetime, in
         ExpressionError: The text is not what the layout describes.
 
     """
+    quick = shortcut(layout, text, location)
+    if quick is not None:
+        return quick
     reader = Reader(text)
     fields = {"year": 1, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0}
     nanosecond = 0
@@ -665,6 +775,11 @@ def parse_layout(layout: str, text: str, location: tzinfo) -> tuple[datetime, in
         raise reader.fail("the end of the value")
     if twelve and afternoon is not None:
         fields["hour"] = fields["hour"] % 12 + (12 if afternoon else 0)
+    refused = f"cannot parse {text!r} as a time"
+    # The text may spell an offset of a day or more, like `+24:00`,
+    # and Python holds none.
+    if offset is not None and abs(offset) >= 86400:
+        raise ExpressionError(f"{refused}: its offset is a day or more")
     zone = location if offset is None else timezone(timedelta(seconds=offset))
     try:
         moment = datetime(
@@ -678,5 +793,6 @@ def parse_layout(layout: str, text: str, location: tzinfo) -> tuple[datetime, in
             tzinfo=zone,
         )
     except ValueError as error:
-        raise ExpressionError(f"cannot parse {text!r} as a time: {error}") from None
+        reason = field_refusal(error, **fields)
+        raise ExpressionError(f"{refused}: {reason}") from None
     return moment, nanosecond

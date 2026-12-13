@@ -309,12 +309,17 @@ out-of-range one, so `time.time(year=2005)` is 30 November 2004: month 0
 is the month before January and day 0 the day before the first of it.
 
 A time value has `.year .month .day .hour .minute .second .nanosecond .unix
-.unix_nano`, plus `.in_location(name)` and `.format(layout)`.
+.unix_nano`, plus `.in_location(name)` and `.format(spec)`.
+
+`time.parse_time(s)` reads an RFC 3339 timestamp, offset and all.
+Given a `format`, it reads the text by that format's
+[directives](#date-formats) instead, and a time whose format
+names no zone is in `location`, UTC unless it is given.
 
 Times compare with `<` `<=` `==` and so on. Subtracting two times gives a
 **duration**; adding a duration to a time gives a time. A duration has `.hours
-.minutes .seconds .milliseconds .microseconds .nanoseconds`, all floats, and the
-module supplies the constants `time.hour` `time.minute` `time.second`
+.minutes .seconds .milliseconds .microseconds .nanoseconds`, all floats,
+and the module supplies the constants `time.hour` `time.minute` `time.second`
 `time.millisecond` `time.microsecond` `time.nanosecond` to build them from.
 
 ```
@@ -322,13 +327,11 @@ module supplies the constants `time.hour` `time.minute` `time.second`
 rental_date + 3 * time.hour
 ```
 
-`.format` takes a **Go reference-time layout**:
+`.format` writes a time as `strftime` does:
 
 ```
-rental_date.format("02.01.2006")        # → "24.05.2005"
+rental_date.format("%d.%m.%Y")          # → "24.05.2005"
 ```
-
-For the familiar directives, use `strftime`.
 
 ### `strftime`
 
@@ -336,11 +339,79 @@ For the familiar directives, use `strftime`.
 strftime(t, spec) -> string
 ```
 
-Formats a time using `%Y %y %m %d %H %M %S %j %B %b %A %a %p %I %Z %z %%`.
-Locale-independent — month and day names are English.
+Formats a time by the directives of [date formats](#date-formats).
+`t.format(spec)` writes the same.
 
 ```
-strftime(rental_date, '%d.%m.%Y')
+strftime(rental_date, '%d.%m.%Y')       # → "24.05.2005"
+strftime(rental_date, '%H:%M:%S.%f')    # → "22:53:30.000000"
+```
+
+### Date formats
+
+Every date format a template spells takes the same directives:
+`strftime`, a time's `.format`, `time.parse_time`, and the `format`
+of a `date` or `datetime` [parameter](template.md#parameter) or
+[member](template.md#records).
+
+| Directive | Writes | Reads |
+|---|---|---|
+| `%Y` | the year, four digits | four digits |
+| `%y` | the year of the century, two digits | two digits: `69` to `99` are 1969 to 1999, `00` to `68` are 2000 to 2068 |
+| `%m` | the month, `01` to `12` | `1` to `12`, the leading zero optional |
+| `%d` | the day of the month, `01` to `31` | `1` to `31`, a leading zero or space optional |
+| `%H` | the hour, `00` to `23` | `0` to `23`, a leading zero or space optional |
+| `%I` | the hour of a twelve-hour clock, `01` to `12` | `1` to `12`, a leading zero or space optional |
+| `%p` | `AM` or `PM` | `AM` or `PM`, which moves an `%I` hour and nothing else |
+| `%M` | the minute, `00` to `59` | `0` to `59` |
+| `%S` | the second, `00` to `59` | `0` to `59` |
+| `%f` | the microseconds, six digits, cut rather than rounded | one to six digits of a fraction: `5` is half a second |
+| `%j` | the day of the year, `001` to `366` | `1` to `366`, which then decides the month and the day |
+| `%B` | the month's name, `January` | a month's name |
+| `%b` | the first three letters of it, `Jan` | the same |
+| `%A` | the weekday's name, `Monday` | a weekday's name, which decides nothing |
+| `%a` | the first three letters of it, `Mon` | the same |
+| `%z` | the offset in hours and minutes, `+0300`; seconds, which some zones' early offsets had, are left off | `Z`, or a sign, hours, minutes, and optionally seconds, with a colon between each or none: `+0300`, `+03:00`, `+03:00:30` |
+| `%Z` | the zone's abbreviation, `EEST`, or the offset where it has none | letters: `UTC`, `GMT`, `UT`, and `Z` are UTC, and any other name leaves the time in its location |
+| `%%` | `%` | `%` |
+
+Names are English whatever the machine's locale, and a digit is an ASCII
+digit, so that a report writes and reads the same on every machine that
+builds it. A directive the table does not list is an error, and so is
+a `%` that ends a format.
+
+Any other text is literal, and a format needs at least one directive
+other than `%%`, which is only a `%`. One with none would write the same
+text for every time, so it is an error. A layout that spells a date by
+example, as `02.01.2006` does, is such a format:
+`rental_date.format("02.01.2006")` is refused, rather than writing
+`02.01.2006` on every row. A `format` property is checked when the
+template loads, and a format in an expression when it runs. An empty
+`format` on a parameter or a member is no format at all, and the value
+is read as RFC 3339.
+
+Reading follows Python's `strptime`, except where this section says
+otherwise. Names and literal text match in any case, and a run of whitespace
+in the format matches any run of whitespace in the text. The whole text
+has to match: text left over is an error. Numbers written together,
+with nothing between them, are each read at their full width, leading zero
+and all: `%d%m%Y` reads `01012005` and refuses `1012005`. Python's `strptime`
+would read that as 10 January, though it is as likely 1 January written
+as a number, which lost its leading zero. The last of them is held
+to its width too, or `%H%M` would read `105`, which is 01:05 written
+as a number, as 10:05. A number on its own still needs no leading zero.
+A field the format does not read is Python's default for it: the year 1900,
+January, the first, and midnight. A date that does not exist, such as
+30 February, is an error, and so is a second of 60. A format cannot read
+the same directive twice.
+
+A time read is in the location the caller gives, which for a parameter
+or a member is UTC, unless the format reads a zone: `%z` takes the offset
+from the text, and `%Z` takes UTC from a name that spells it.
+
+```
+time.parse_time("24.05.2005", format="%d.%m.%Y")
+time.parse_time("24 May 2005 10:53PM +03:00", format="%d %B %Y %I:%M%p %z")
 ```
 
 ### `format`

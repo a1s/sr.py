@@ -258,25 +258,50 @@ def test_there_is_no_clock_in_scope() -> None:
 
 def test_a_time_is_built_from_the_fields_it_is_given() -> None:
     made = TIME.members["time"](year=2005, month=5, day=24, hour=22, minute=53)
-    assert made.format("2006-01-02T15:04:05Z07:00") == "2005-05-24T22:53:00Z"
+    assert made.format("%Y-%m-%dT%H:%M:%S%z") == "2005-05-24T22:53:00+0000"
 
 
 def test_a_field_left_out_is_zero_and_carries() -> None:
     """`time.time(year=2005)` is month 0 and day 0, which is 30 November 2004."""
     made = TIME.members["time"](year=2005)
-    assert made.format("2006-01-02 15:04:05") == "2004-11-30 00:00:00"
-    assert TIME.members["time"](year=2005, month=3, day=0).format("01-02") == "02-28"
+    assert made.format("%Y-%m-%d %H:%M:%S") == "2004-11-30 00:00:00"
+    assert TIME.members["time"](year=2005, month=3, day=0).format("%m-%d") == "02-28"
 
 
 def test_a_time_before_year_one_is_refused_rather_than_built() -> None:
     """What `time.time()` with nothing named would be."""
-    with pytest.raises(ExpressionError, match=r"time\(\)"):
+    with pytest.raises(ExpressionError, match=r"time\(\): year -1 is outside"):
         TIME.members["time"]()
+
+
+@pytest.mark.parametrize(
+    ("year", "month", "day", "hour", "location"),
+    [
+        (9999, 12, 31, 23, "America/Los_Angeles"),
+        (1, 1, 1, 0, "Asia/Tokyo"),
+        (9999, 12, 32, 0, "UTC"),
+    ],
+)
+def test_a_time_off_either_end_of_the_calendar_in_utc_is_refused(
+    year: int, month: int, day: int, hour: int, location: str
+) -> None:
+    """In the calendar where it is told, perhaps, but not where it is held."""
+    with pytest.raises(ExpressionError, match=r"time\(\): it is outside"):
+        TIME.members["time"](
+            year=year, month=month, day=day, hour=hour, location=location
+        )
+
+
+def test_the_last_moment_there_is_is_still_built() -> None:
+    made = TIME.members["time"](
+        year=9999, month=12, day=31, hour=23, minute=59, second=59
+    )
+    assert made.format("%Y-%m-%d %H:%M:%S") == "9999-12-31 23:59:59"
 
 
 def test_a_time_is_built_in_the_location_it_is_given() -> None:
     made = TIME.members["time"](year=2005, month=5, day=25, location="Europe/Riga")
-    assert made.format("2006-01-02T15:04:05Z07:00") == "2005-05-25T00:00:00+03:00"
+    assert made.format("%Y-%m-%dT%H:%M:%S%z") == "2005-05-25T00:00:00+0300"
     assert made.unix == 1_116_968_400
 
 
@@ -308,7 +333,7 @@ def test_strftime_writes_every_directive() -> None:
     assert sr_strftime(moment, "%A %a %B %b") == "Tuesday Tue May May"
     assert sr_strftime(moment, "%I%p %j %y") == "10PM 144 05"
     assert sr_strftime(moment, "%Z %z") == "UTC +0000"
-    assert sr_strftime(moment, "100%%") == "100%"
+    assert sr_strftime(moment, "%d: 100%%") == "24: 100%"
 
 
 def test_strftime_is_locale_independent() -> None:
@@ -321,6 +346,93 @@ def test_an_unknown_directive_is_refused() -> None:
     moment = Time(0)
     with pytest.raises(ExpressionError, match="unknown directive"):
         sr_strftime(moment, "%Q")
+
+
+def test_a_time_s_format_takes_the_same_directives() -> None:
+    """doc/expressions.md#date-formats: one set of directives everywhere."""
+    moment = TIME.members["parse_time"]("2005-05-24T22:53:30.25Z")
+    for spec in ("%d.%m.%Y", "%H:%M:%S.%f %z", "%A %j"):
+        assert moment.format(spec) == sr_strftime(moment, spec)
+
+
+def test_a_go_layout_is_refused_rather_than_written() -> None:
+    """It has no directive, and would be the same text on every row."""
+    moment = TIME.members["parse_time"]("2005-05-24T22:53:30Z")
+    refused = r"no directive in '02\.01\.2006'"
+    with pytest.raises(ExpressionError, match=refused):
+        moment.format("02.01.2006")
+    with pytest.raises(ExpressionError, match=refused):
+        sr_strftime(moment, "02.01.2006")
+
+
+def test_a_format_that_is_not_text_is_refused() -> None:
+    moment = Time(0)
+    number: Any = 1
+    with pytest.raises(ExpressionError, match=r"strftime\(\) wants a string"):
+        sr_strftime(moment, number)
+    with pytest.raises(ExpressionError, match=r"format\(\) wants a string"):
+        moment.format(number)
+
+
+# -------------------------------------------------------------- parse_time
+
+
+def test_parse_time_reads_rfc_3339_with_no_format() -> None:
+    moment = TIME.members["parse_time"]("2005-05-24T22:53:30.6+03:00")
+    assert moment.format("%Y-%m-%d %H:%M:%S.%f %z") == (
+        "2005-05-24 22:53:30.600000 +0300"
+    )
+
+
+def test_parse_time_reads_the_directives_it_is_given() -> None:
+    moment = TIME.members["parse_time"]("31.12.2005", format="%d.%m.%Y")
+    assert (moment.year, moment.month, moment.day) == (2005, 12, 31)
+
+
+def test_parse_time_reads_a_wall_clock_in_the_location() -> None:
+    moment = TIME.members["parse_time"](
+        "2005-05-24 22:53", "%Y-%m-%d %H:%M", "Europe/Riga"
+    )
+    assert moment.format("%H:%M %z") == "22:53 +0300"
+
+
+def test_parse_time_no_longer_reads_a_go_layout() -> None:
+    """A layout has no directive, and a format with none is refused."""
+    with pytest.raises(ExpressionError, match="no directive in"):
+        TIME.members["parse_time"]("31.12.2005", format="02.01.2006")
+    with pytest.raises(ExpressionError, match="no directive in"):
+        TIME.members["parse_time"]("", format="")
+
+
+@pytest.mark.parametrize(
+    ("text", "spec"),
+    [
+        ("9999-12-31 23:59 -2359", "%Y-%m-%d %H:%M %z"),
+        ("0001-01-01 00:00 +2359", "%Y-%m-%d %H:%M %z"),
+        ("9999-12-31T23:59:00-23:59", None),
+        ("0001-01-01T00:00:00+23:59", None),
+    ],
+)
+def test_parse_time_refuses_a_time_its_offset_moves_off_the_calendar(
+    text: str, spec: str | None
+) -> None:
+    """In the calendar where it is written, not in UTC, where it is held."""
+    with pytest.raises(ExpressionError, match="outside the years 1 to 9999"):
+        TIME.members["parse_time"](text, spec)
+
+
+@pytest.mark.parametrize(
+    ("text", "spec", "message"),
+    [
+        (20051231, "%Y%m%d", "parse_time\\(\\) wants a string, got int"),
+        ("20051231", 1, "parse_time\\(\\) wants a string format, got int"),
+    ],
+)
+def test_parse_time_refuses_what_is_not_text(
+    text: Any, spec: Any, message: str
+) -> None:
+    with pytest.raises(ExpressionError, match=message):
+        TIME.members["parse_time"](text, spec)
 
 
 # --------------------------------------------------------------------- odds

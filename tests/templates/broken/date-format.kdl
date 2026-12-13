@@ -1,0 +1,20 @@
+// broken/date-format.kdl -- date formats that cannot read a date.
+//
+// expect: not a date format: unknown directive %Q in '%d.%Q'
+// expect: not a date format: %d appears twice in '%d.%d', and a time is read once
+// expect: not a date format: a trailing % in '%Y%'
+// expect: not a date format: no directive in '02.01.2006': a date format names its fields, as %d.%m.%Y does
+
+report name="probe" {
+  parameter "due" type="date" format="%d.%Q" default="31.12.2005"
+  parameter "twice" type="date" format="%d.%d"
+  parameter "layout" type="date" format="02.01.2006"
+  records {
+    member "at" type="datetime" format="%Y%"
+  }
+  font "body" file="../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" {
+    style font="body" color="black"
+    detail height=10 { field text="x" }
+  }
+}

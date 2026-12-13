@@ -1,0 +1,23 @@
+// probes/expressions/date-format-literal.kdl -- a format with no directive.
+//
+// A registered divergence: see `divergences.toml`, entry
+// `strftime-date-formats`.  The reference's `.format` takes
+// a Go reference-time layout, so it reads `02.01.2006` as day, month,
+// and year, and writes 31.12.2005.
+//
+// doc/expressions.md#date-formats gives `.format` strftime directives,
+// and a format needs at least one.  A layout has none, so this engine
+// refuses the build rather than write `02.01.2006` on every row,
+// which is what a template carried over from the layouts would get
+// if the format were literal text.
+
+report name="expressions/date-format-literal" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout width=400 height=200 leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=14 {
+      // reference: 31.12.2005.  here: refused, no directive in '02.01.2006'.
+      field expr="time.time(year=2005, month=12, day=31).format('02.01.2006')" left=0 top=0 right=0 height=12
+    }
+  }
+}

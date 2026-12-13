@@ -39,6 +39,7 @@ from typing import Any, Final
 from sr.errors import ExpressionError
 from sr.expr import golayout
 from sr.expr.fmt import format_value, interpolate
+from sr.expr.strftime import strftime, strptime
 from sr.expr.values import (
     CALLABLE_NAMES,
     NANOSECONDS,
@@ -1222,68 +1223,29 @@ def sr_dict(entries: Any = (), **named: Any) -> dict[Any, Any]:
     return dict(entries, **named)
 
 
-# What each `strftime` directive writes, from the time and its moment.
-# Each is computed only where a spec asks for it: a report may format
-# a date on every row, and a spec asks for a few of the seventeen.
-STRFTIME: Final[dict[str, Callable[[datetime, Time], str]]] = {
-    "Y": lambda when, moment: f"{when.year:04d}",
-    "y": lambda when, moment: f"{when.year % 100:02d}",
-    "m": lambda when, moment: f"{when.month:02d}",
-    "d": lambda when, moment: f"{when.day:02d}",
-    "H": lambda when, moment: f"{when.hour:02d}",
-    "M": lambda when, moment: f"{when.minute:02d}",
-    "S": lambda when, moment: f"{when.second:02d}",
-    "j": lambda when, moment: f"{when.timetuple().tm_yday:03d}",
-    "B": lambda when, moment: golayout.LONG_MONTHS[when.month - 1],
-    "b": lambda when, moment: golayout.SHORT_MONTHS[when.month - 1],
-    "A": lambda when, moment: golayout.LONG_WEEKDAYS[when.weekday()],
-    "a": lambda when, moment: golayout.SHORT_WEEKDAYS[when.weekday()],
-    "p": lambda when, moment: "PM" if when.hour >= 12 else "AM",
-    "I": lambda when, moment: f"{when.hour % 12 or 12:02d}",
-    "Z": lambda when, moment: golayout.zone_name(when, moment.offset_seconds()),
-    "z": lambda when, moment: golayout.offset_text(
-        moment.offset_seconds(), parts=2, colon=False, iso=False
-    ),
-    "%": lambda when, moment: "%",
-}
-
-
 def sr_strftime(moment: Time, spec: str) -> str:
-    """Return a time formatted by the familiar directives.
+    """Return a time formatted by strftime directives.
 
-    ``%Y %y %m %d %H %M %S %j %B %b %A %a %p %I %Z %z %%``, and English
-    names, as doc/expressions.md#strftime says: locale-independent,
-    so that a report reads the same on every machine that builds it.
+    The eighteen of doc/expressions.md#date-formats, with English names:
+    locale-independent, so that a report reads the same on every machine
+    that builds it.  A time's ``.format`` writes the same.
 
     Args:
         moment: The time to write.
         spec: The directives to write it with.
 
     Raises:
-        ExpressionError: The value is not a time, or a directive is
-            not one of the seventeen.
+        ExpressionError: The value is not a time or the format
+            not a string, a directive is not one of the eighteen,
+            the format ends in a lone ``%``, or it has no directive,
+            as a Go layout has none.
 
     """
     if not isinstance(moment, Time):
         raise ExpressionError(f"strftime() wants a time, got {type_name(moment)}")
-    when = moment.moment
-    written: list[str] = []
-    index = 0
-    while index < len(spec):
-        character = spec[index]
-        if character != "%":
-            written.append(character)
-            index += 1
-            continue
-        if index + 1 >= len(spec):
-            raise ExpressionError(f"strftime: a trailing % in {spec!r}")
-        directive = spec[index + 1]
-        write = STRFTIME.get(directive)
-        if write is None:
-            raise ExpressionError(f"strftime: unknown directive %{directive}")
-        written.append(write(when, moment))
-        index += 2
-    return "".join(written)
+    if not isinstance(spec, str):
+        raise ExpressionError(f"strftime() wants a string, got {type_name(spec)}")
+    return strftime(spec, moment.moment, moment.nanosecond)
 
 
 def real(value: Any, name: str) -> float:
@@ -1401,7 +1363,9 @@ def time_value(
     A time before year 1 is refused rather than built.  The reference
     has one -- ``time.time()`` with nothing named is in the year -1 --
     and a value that no field access and no layout can render is not
-    worth carrying to reach it.
+    worth carrying to reach it.  So is a time its location moves past
+    either end of the years 1 to 9999 in UTC, where a time is held:
+    23:00 on 31 December 9999 in Los Angeles is in the year 10000 there.
 
     Args:
         year: The calendar year.
@@ -1419,29 +1383,74 @@ def time_value(
     """
     zone = find_location(location)
     carried, month_index = divmod(month - 1, 12)
+    first_year, first_month = year + carried, month_index + 1
     try:
-        first = datetime(year + carried, month_index + 1, 1, tzinfo=zone)
+        first = datetime(first_year, first_month, 1, tzinfo=zone)
         moment = first + timedelta(
             days=day - 1, hours=hour, minutes=minute, seconds=second
         )
-    except (ValueError, OverflowError) as error:
-        raise ExpressionError(f"time(): {error}") from None
-    return Time.from_datetime(moment, nanosecond)
+        # Inside the `try` as well: a time is held in UTC, and the
+        # location can carry one inside the calendar where it is told
+        # past either end of it there.
+        return Time.from_datetime(moment, nanosecond)
+    except OverflowError:
+        raise ExpressionError(
+            "time(): it is outside the years 1 to 9999 in UTC"
+        ) from None
+    except ValueError as error:
+        # Only the year can be wrong: the month has carried into it,
+        # and the day is the first.
+        reason = golayout.field_refusal(error, first_year, first_month, 1)
+        raise ExpressionError(f"time(): {reason}") from None
 
 
-def parse_time(
-    text: str, format: str = golayout.RFC3339, location: str = "UTC"
-) -> Time:
+def checked_time(text: str, moment: datetime, nanosecond: int) -> Time:
+    """Return the time some text was read as, if the engine can hold it.
+
+    A time is held in UTC, and an offset can carry one that is still
+    in the calendar where it was written past either end of it:
+    9999-12-31 23:59 at -23:59 is in the year 10000 in UTC.
+
+    Args:
+        text: The value that was read, to name in a refusal.
+        moment: What it was read as.
+        nanosecond: The sub-second part, at full precision.
+
+    Raises:
+        ExpressionError: The time is outside the years 1 to 9999 in UTC.
+
+    """
+    try:
+        return Time.from_datetime(moment, nanosecond)
+    except OverflowError:
+        refused = f"cannot parse {text!r} as a time"
+        raise ExpressionError(
+            f"{refused}: it is outside the years 1 to 9999 in UTC"
+        ) from None
+
+
+def parse_time(text: str, format: str | None = None, location: str = "UTC") -> Time:
     """Return the time some text spells.
 
     Args:
         text: The value to read.
-        format: The layout to read it with, in Go spelling.
+        format: The strftime directives to read it with.  With none,
+            the text is an RFC 3339 timestamp, offset and all.
         location: Where a value that names no zone of its own is.
 
     """
-    moment, nanosecond = golayout.parse_layout(format, text, find_location(location))
-    return Time.from_datetime(moment, nanosecond)
+    if not isinstance(text, str):
+        raise ExpressionError(f"parse_time() wants a string, got {type_name(text)}")
+    if format is not None and not isinstance(format, str):
+        raise ExpressionError(
+            f"parse_time() wants a string format, got {type_name(format)}"
+        )
+    zone = find_location(location)
+    if format is None:
+        moment, nanosecond = golayout.parse_layout(golayout.RFC3339, text, zone)
+    else:
+        moment, nanosecond = strptime(format, text, zone)
+    return checked_time(text, moment, nanosecond)
 
 
 def from_timestamp(seconds: int, nanoseconds: int = 0) -> Time:

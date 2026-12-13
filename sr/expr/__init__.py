@@ -1,9 +1,10 @@
 """The expression engine: the dialect of doc/expressions.md, compiled.
 
-Seven modules, layered downward and importing in that order:
+Eight modules, layered downward and importing in that order:
 
 ===============  ==========================================================
-``golayout``     Go reference-time layouts, for ``.format`` and for parsing
+``golayout``     Go reference-time layouts, for RFC 3339 and ``str``
+``strftime``     the directives every date format a template gives takes
 ``values``       the value model: decimal, time, duration, record, set
 ``fmt``          the two percent formatters
 ``builtins``     the names in scope, the method tables, the resolvers

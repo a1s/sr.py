@@ -363,7 +363,9 @@ the reference gave, and names the section of `doc/` that answer became.
 | `expressions/time-fields` | what `time.time` does with the fields it is not given |
 | `expressions/decimal-precision` | how far a decimal's digits survive a float conversion |
 | `expressions/null-folds` | what a null does to an accumulator |
-| `expressions/date-layout` | a point in a layout that is not a fraction |
+| `expressions/date-format` | what a time's `.format` writes |
+| `expressions/date-format-literal` | what a date format with no directive does |
+| `expressions/date-parse` | what a date format reads |
 | `expressions/lambda` | the lambda both engines take, and what one prints as |
 | `expressions/lambda-star-args` | `*args` among a lambda's parameters |
 | `expressions/lambda-star-star` | `**kwargs` among them |
@@ -528,6 +530,18 @@ a lambda could be written, and nothing caught it. `expressions/function-repr`
 is that probe: predeclared functions, a method bound to each kind of
 receiver, and a function inside a list, each named the way the reference
 names it.
+
+After 0.3.0 every date format took strftime directives, and the Go layouts
+a time's `.format` and a `format` property had taken went out of doc/.
+`expressions/date-layout`, which asked whether a point in such a layout
+was a fraction, went with them. `expressions/date-format` and
+`expressions/date-parse` ask what a format writes and what it reads,
+and `expressions/date-format-literal` what becomes of a layout a template
+still carries, which this engine refuses since it has no directive.
+All three differ until the reference follows: `strftime-date-formats`.
+`expressions/time-fields` and `records/datetime-no-offset` write their
+times with `strftime` and `str` now, which the two engines agree on,
+so that each still asks only its own question.
 
 The CBOR encoding is compared over a part of the corpus, in
 [test_cbor.py](../test_cbor.py), and agrees wherever the NDJSON does,

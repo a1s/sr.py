@@ -472,8 +472,9 @@ class Loader:
         kind = node.enum("type", VALUE_TYPES, default="string")
         default = node.string("default")
         layout = node.string("format")
+        readable = self.date_format(node, kind, layout)
         value: Any = None
-        if default is not None:
+        if default is not None and readable:
             value = node.parsed(
                 lambda text: model.parse_text(kind, text, layout),
                 default,
@@ -517,13 +518,36 @@ class Loader:
         """
         node.known_properties("type", "nullable", "format")
         node.known_children()
+        name = self.identity(node)
+        kind = node.enum("type", VALUE_TYPES, default="string")
+        nullable = node.boolean("nullable", default=False)
+        layout = node.string("format")
+        self.date_format(node, kind, layout)
         return Member(
-            name=self.identity(node),
-            kind=node.enum("type", VALUE_TYPES, default="string"),
-            nullable=node.boolean("nullable", default=False),
-            format=node.string("format"),
+            name=name,
+            kind=kind,
+            nullable=nullable,
+            format=layout,
             path=node.path,
         )
+
+    def date_format(self, node: kdl.Node, kind: str, spec: str | None) -> bool:
+        """Report a ``format`` that cannot read a date, and say whether it can.
+
+        Only a ``date`` or ``datetime`` reads one.  A ``format`` on
+        any other type is the validator's to report, and its spelling
+        is not checked here, so that one mistake is reported once.
+        An empty ``format`` is none, and the value is RFC 3339.
+
+        Args:
+            node: The ``parameter`` or ``member`` node.
+            kind: Its type.
+            spec: Its ``format``, where it has one.
+
+        """
+        if not spec or kind not in ("date", "datetime"):
+            return True
+        return node.parsed(model.date_format, spec, "format", None) is not None
 
     def variable(self, node: kdl.Node) -> Variable:
         """Build a ``variable`` node.

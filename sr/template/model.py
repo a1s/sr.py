@@ -36,15 +36,17 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import UTC
 from decimal import InvalidOperation
 from pathlib import Path
 from typing import Any, Final
 
 from sr.barcode import CHARSETS, LINEAR
-from sr.errors import BadValue, NodePath, SrError
+from sr.errors import BadValue, ExpressionError, NodePath, SrError
 from sr.expr import Decimal, Expression, FrozenList, Record
-from sr.expr.builtins import parse_time
-from sr.expr.golayout import RFC3339
+from sr.expr.builtins import checked_time, parse_time
+from sr.expr.golayout import RFC3339, parse_layout
+from sr.expr.strftime import check_reading
 from sr.expr.values import (
     json_without_surrogates,
     parse_decimal,
@@ -99,6 +101,7 @@ __all__ = [
     "Style",
     "Subreport",
     "Xref",
+    "date_format",
     "freeze",
     "page_size",
     "parse_text",
@@ -348,7 +351,8 @@ class Parameter:
         default: The default as the template wrote it, unparsed.
         value: That default parsed per ``kind``, where it parsed.
         defaultexpr: An expression computing the default.
-        format: The Go layout a ``date`` or ``datetime`` default is read with.
+        format: The strftime directives a ``date`` or ``datetime``
+            default is read with.
         prompt: Whether a front end should ask; the engine ignores it.
         path: Where the node sits.
 
@@ -377,7 +381,8 @@ class Member:
         name: The name expressions reach it by.
         kind: One of :data:`VALUE_TYPES`.
         nullable: Whether a JSON ``null`` is allowed here.
-        format: The Go layout a ``date`` or ``datetime`` member is read with.
+        format: The strftime directives a ``date`` or ``datetime``
+            member is read with.
         path: Where the node sits.
 
     """
@@ -1042,8 +1047,8 @@ def parse_text(kind: str, text: str, format: str | None = None) -> Any:
     Args:
         kind: One of :data:`VALUE_TYPES`.
         text: The value as the caller spelled it.
-        format: The Go layout a ``date`` or ``datetime`` is read with;
-            ``None`` is RFC 3339.
+        format: The strftime directives a ``date`` or ``datetime``
+            is read with; ``None`` is RFC 3339.
 
     Raises:
         BadValue: The text does not spell a value of that type.
@@ -1134,27 +1139,54 @@ def read_bool(text: str) -> bool:
 def read_time(kind: str, text: str, format: str | None) -> Any:
     """Return the time some text spells.
 
-    A ``datetime`` read with no layout of the node's own
+    A ``datetime`` read with no format of the node's own
     is an RFC 3339 timestamp, and one whose offset is left off is in UTC.
     The shape of the text picks which of the two layouts reads it,
     so it is parsed once, and a refusal names what is wrong:
     month 13 with no offset is refused for its month, not its offset.
-    A layout the node gives is read as it is written,
-    and Go's layouts already read a time in UTC where they name no zone.
+    A format the node gives is read by its strftime directives,
+    and one that names no zone reads a time in UTC as well.
 
     Args:
         kind: ``date`` or ``datetime``, which picks the default layout.
         text: The value as the caller spelled it.
-        format: The Go layout to read it with, where a node gave one.
+        format: The strftime directives to read it with,
+            where a node gave them.
 
     """
-    layout = format or (RFC3339_DATE if kind == "date" else RFC3339)
-    if kind == "datetime" and not format and NO_OFFSET.fullmatch(text):
-        layout = RFC3339_NO_OFFSET
     try:
-        return parse_time(text, layout)
+        if format:
+            return parse_time(text, format)
+        layout = RFC3339_DATE if kind == "date" else RFC3339
+        if kind == "datetime" and NO_OFFSET.fullmatch(text):
+            layout = RFC3339_NO_OFFSET
+        return checked_time(text, *parse_layout(layout, text, UTC))
     except Exception as refused:
         raise BadValue(f"not a {kind}: {text!r} ({refused})") from None
+
+
+def date_format(spec: str) -> str:
+    """Return the ``format`` a ``date`` or ``datetime`` is read with, checked.
+
+    A format that cannot read anything is refused where the template
+    gives it, rather than on the first value it meets.  A format with
+    no directive is one: a Go layout a template carries from before
+    reads only its own spelling, so every value would be refused.
+
+    Args:
+        spec: The format as the template wrote it.
+
+    Raises:
+        BadValue: A directive is not one of the eighteen,
+            the format ends in a lone ``%``, it has no directive,
+            or it names a directive twice.
+
+    """
+    try:
+        check_reading(spec)
+    except ExpressionError as refused:
+        raise BadValue(f"not a date format: {refused}") from None
+    return spec
 
 
 def read_json(kind: str, text: str) -> Any:

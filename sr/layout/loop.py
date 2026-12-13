@@ -115,7 +115,6 @@ from sr import meta
 from sr.errors import BuildError, BuildWarning, Location, NodePath
 from sr.expr import Expression, Record, Time
 from sr.expr.builtins import GROUP_SUFFIXES, PREDEFINED
-from sr.expr.golayout import RFC3339
 from sr.fonts.resolve import Resolution, Resolver
 from sr.fonts.text import Metrics
 from sr.layout.blobs import DataTable
@@ -3070,7 +3069,7 @@ class Builder:
             report=ReportMeta(
                 report.name, report.description, report.version, report.author
             ),
-            built=self.build.built.format(RFC3339),
+            built=self.build.built.rfc3339(),
             engine=meta.engine(),
             strict_fonts=self.build.strict_fonts,
             paper=self.paper_of(),

@@ -11,6 +11,9 @@
 // and the member carries a fraction of a second as well.
 // The second record's member gives an offset, which it keeps,
 // so only text without one is read in UTC.
+// `str` writes each time, offset and fraction and all,
+// the same in both engines, where a date format would not:
+// see `strftime-date-formats`.
 
 report name="records/datetime-no-offset" {
   font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
@@ -21,10 +24,10 @@ report name="records/datetime-no-offset" {
   layout pagesize="A4" {
     style font="body" color="black"
     title height=20 {
-      field expr="'stamp ' + stamp.format('2006-01-02T15:04:05.000Z07:00')" left=0 top=0 width=300 height=10
+      field expr="'stamp ' + str(stamp)" left=0 top=0 width=300 height=10
     }
     detail height=20 {
-      field expr="'at ' + at.format('2006-01-02T15:04:05.000Z07:00')" left=0 top=0 width=300 height=10
+      field expr="'at ' + str(at)" left=0 top=0 width=300 height=10
     }
   }
 }

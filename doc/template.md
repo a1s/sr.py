@@ -612,7 +612,7 @@ parameter "period_end"   type="date"
 parameter "min_amount"   type="decimal" default="0.00"
 parameter "title_suffix" default="draft"
 parameter "as_of"        type="datetime" defaultexpr="BUILD_TIME"
-parameter "due"          type="date" format="02.01.2006" default="31.12.2005"
+parameter "due"          type="date" format="%d.%m.%Y" default="31.12.2005"
 ```
 
 | | Type | Default |
@@ -621,7 +621,7 @@ parameter "due"          type="date" format="02.01.2006" default="31.12.2005"
 | `type` | `string` `int` `decimal` `float` `bool` `datetime` `date` `object` `list` | `string` |
 | `default` | text, parsed per `type` | — |
 | `defaultexpr` | expression | — |
-| `format` | string, for parsing `datetime` / `date` text | RFC 3339 |
+| `format` | string, a [date format](expressions.md#date-formats) that reads `datetime` / `date` text | RFC 3339 |
 | `prompt` | boolean | `#false` |
 
 `type` gives the parameter's value type. Inside expressions the value has
@@ -662,8 +662,9 @@ or as a `str` from [the library](#parameter-values-from-the-library):
 
 A `datetime` that leaves the offset off, as `2005-05-24T22:53:30`,
 is in UTC, so that the zone of the machine that runs the build decides
-nothing. Text read by a `format` is read as the layout is written,
-and a layout that names no zone reads a time in UTC as well.
+nothing. Text read by a `format` is read by its directives,
+and a format that names no zone reads a time in UTC as well.
+An empty `format` is none, and the text is RFC 3339.
 
 Each byte of the text that is not part of a valid UTF-8 sequence reads
 as U+FFFD, whatever the type, as it does everywhere a string is made;
@@ -703,12 +704,12 @@ It becomes a time, as it does in a record member: a `datetime.date`
 is the start of its day in UTC. A `date` parameter then takes the start
 of that time's day, in the time's own offset, so a `datetime` of
 2 January, 23:30 at +02:00 is 2 January, 00:00 at +02:00.
-A program then needs no layout to supply a date,
-and a template may write its `default` in a local layout without breaking
-a build that gives the parameter a `date`. Any other value is written
-as text first, as it is in a record member, so a number in a `date`
-or `datetime` parameter is read by `format`: with `format="20060102"`,
-`20260102` is 2 January 2026, and with no `format` it is an error.
+A program then needs no format to supply a date, and a template may write
+its `default` in a local format without breaking a build that gives
+the parameter a `date`. Any other value is written as text first,
+as it is in a record member, so a number in a `date` or `datetime` parameter
+is read by `format`: with `format="%Y%m%d"`, `20260102` is 2 January 2026,
+and with no `format` it is an error.
 
 No parameter is `None`, and neither is an `enum.Enum` member whose value
 is `None`. A record member may be `nullable`, but a parameter cannot,
@@ -739,7 +740,7 @@ Each `member` node:
 | *(arg 1)* | string, the member name | required |
 | `type` | `string` `int` `decimal` `float` `bool` `datetime` `date` `object` `list` | `string` |
 | `nullable` | boolean | `#false` |
-| `format` | string, for parsing `datetime` / `date` | RFC 3339 |
+| `format` | string, a [date format](expressions.md#date-formats) that reads `datetime` / `date` | RFC 3339 |
 
 Declared members are coerced once, at load, and are the names expressions may
 reference as bare identifiers. A JSON string in a `date` or `datetime` member
@@ -2266,10 +2267,13 @@ Validation runs once, at load, before any data is read. It checks:
   one of `expr` / `content`.
 - At most one of `default` / `defaultexpr` on a `parameter`, and any `default`
   parses as its declared `type`.
-- `format` on a `parameter` or a `member` — where it is a date parsing layout —
-  appears only when that node's type is `date` or `datetime`. `format` on a `field`
-  or a `barcode` is a different property, a `%` format specification, and carries
-  no such restriction; see [Formatting](expressions.md#formatting).
+- `format` on a `parameter` or a `member`, where it is a
+  [date format](expressions.md#date-formats), appears only when that node's
+  type is `date` or `datetime`, and can read a date: every directive in it
+  is one the table lists, none appears twice, and no `%` ends it.
+  `format` on a `field` or a `barcode` is a different property,
+  a `%` format specification, and carries no such restriction;
+  see [Formatting](expressions.md#formatting).
 - Every `arg` names a `parameter` of the subreport it belongs to, once.
 - Every deferred `stretch` field and every deferred `barcode` has a placeholder.
 - Every `parameter` a subreport's layout requires has an `arg` or a default.

@@ -21,10 +21,10 @@ Four rules are the reason this is a module rather than a few aliases.
   is what the wrapper is for.
 
 * **A time is Go's, not Python's.**  Nanosecond resolution, a zero time
-  that is false, Go layout formatting, and durations whose accessors
-  are floats.  The instant is held as a nanosecond count and the location
-  beside it, so that arithmetic and comparison are integer operations and
-  only display depends on the zone.
+  that is false, and durations whose accessors are floats.  The instant
+  is held as a nanosecond count and the location beside it, so that
+  arithmetic and comparison are integer operations and only display
+  depends on the zone.
 
 * **Frozen means frozen.**  A record, a parameter and an accumulator
   cannot be mutated from an expression.  The mutating methods exist
@@ -55,6 +55,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sr.errors import ExpressionError
 from sr.expr import golayout
+from sr.expr.strftime import strftime
 
 __all__ = [
     "CALLABLE_NAMES",
@@ -769,14 +770,25 @@ class Time:
         """
         return Time(self.nanos, find_location(name), name)
 
-    def format(self, layout: str) -> str:
-        """Return the time written the way a Go layout spells it.
+    def format(self, spec: str) -> str:
+        """Return the time written by strftime directives.
 
         Args:
-            layout: The layout, in Go reference-time spelling.
+            spec: The format, as ``strftime`` takes it.
+
+        Raises:
+            ExpressionError: The format is not a string, a directive
+                is not one of the eighteen, the format ends in a lone
+                ``%``, or it has no directive, as a Go layout has none.
 
         """
-        return golayout.format_layout(layout, self.moment, self.nanosecond)
+        if not isinstance(spec, str):
+            raise ExpressionError(f"format() wants a string, got {type_name(spec)}")
+        return strftime(spec, self.moment, self.nanosecond)
+
+    def rfc3339(self) -> str:
+        """Return the time as an RFC 3339 timestamp, as the printout writes it."""
+        return golayout.format_layout(golayout.RFC3339, self.moment, self.nanosecond)
 
     def __repr__(self) -> str:
         """Spell the time the way Go's ``String`` does."""

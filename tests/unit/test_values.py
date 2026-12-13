@@ -144,7 +144,9 @@ def test_a_time_reads_its_fields_in_its_location() -> None:
 def test_a_time_keeps_nanoseconds_a_datetime_cannot_hold() -> None:
     moment = Time(UTC_MIDNIGHT + 123_456_789)
     assert moment.nanosecond == 123_456_789
-    assert moment.format("15:04:05.000000000") == "00:00:00.123456789"
+    assert str(moment).endswith(" 00:00:00.123456789 +0000 UTC")
+    # `%f` is six digits, and truncates rather than rounds.
+    assert moment.format("%H:%M:%S.%f") == "00:00:00.123456"
 
 
 def test_a_datetime_with_microseconds_is_not_counted_twice() -> None:
@@ -154,7 +156,7 @@ def test_a_datetime_with_microseconds_is_not_counted_twice() -> None:
     moment = Time.from_datetime(pydatetime(2005, 5, 24, 22, 53, 30, 600000, tzinfo=UTC))
     assert moment.second == 30
     assert moment.nanosecond == 600_000_000
-    assert moment.format("15:04:05.000") == "22:53:30.600"
+    assert moment.format("%H:%M:%S.%f") == "22:53:30.600000"
 
 
 def test_a_nanosecond_given_apart_from_the_datetime_is_the_one_kept() -> None:
@@ -171,7 +173,7 @@ def test_in_location_changes_the_reading_and_not_the_instant() -> None:
     moment = Time(UTC_MIDNIGHT).in_location("Europe/Riga")
     assert moment.unix_nano == UTC_MIDNIGHT
     assert moment.hour == 3
-    assert moment.format("15:04 -0700") == "03:00 +0300"
+    assert moment.format("%H:%M %z") == "03:00 +0300"
 
 
 def test_the_zero_time_is_false_and_every_other_time_is_true() -> None:

@@ -193,7 +193,7 @@ def test_a_time_a_record_and_a_list_are_kept() -> None:
     assert coerce(moment, member("t", "datetime")) is moment
     day = coerce(moment, member("d", "date"))
     assert isinstance(day, Time)
-    assert day.format("2006-01-02T15:04:05Z07:00") == "2026-08-04T00:00:00Z"
+    assert day.format("%Y-%m-%dT%H:%M:%S%z") == "2026-08-04T00:00:00+0000"
     record = Record({"a": 1})
     assert coerce(record, member("o", "object")) is record
     assert coerce({"a": 1}, member("o", "object")) == record
