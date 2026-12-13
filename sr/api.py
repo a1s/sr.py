@@ -37,6 +37,12 @@ How a load judges names is settled when it loads,
 so ``strict_names`` and ``accepted`` beside a loaded template
 would go nowhere, and they are refused rather than ignored.
 
+A program's own functions reach expressions through the load too:
+``sr.template.Options.modules`` gives it modules of them, which it
+compiles into every expression, per doc/template.md#modules-from-the-library.
+A path given here is loaded without modules, so a program that has
+some loads the template first and builds what the load returned.
+
 A build that looks a `typeface` up on the host enumerates the machine's
 fonts the first time, and later builds in the process reuse that table
 while the font files are unchanged.  :func:`forget_host_catalog` is

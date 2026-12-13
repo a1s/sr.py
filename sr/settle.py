@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-from sr.data import host_value, typed
+from sr.data import typed
 from sr.errors import (
     BadValue,
     BuildError,
@@ -43,10 +43,10 @@ from sr.expr import (
     FrozenList,
     Record,
     Time,
-    evaluate,
     type_name,
 )
 from sr.fonts.resolve import Resolution, Resolver
+from sr.host import host_value
 from sr.template.model import Blob, Member, Parameter, Report, parse_text
 
 __all__ = [
@@ -162,7 +162,7 @@ def supplying(parameter: Parameter, given: Any) -> Callable[[], Any]:
     Any other value is a program's own, typed already,
     and is read the way :func:`sr.api.build_records` reads
     a declared record member's value: converted by
-    :func:`sr.data.host_value`, then coerced by :func:`sr.data.typed`.
+    :func:`sr.host.host_value`, then coerced by :func:`sr.data.typed`.
     A time is kept there, a `date` parameter taking the start of
     its day, so ``format`` plays no part in reading a ``date``
     or a ``datetime``.  Any other scalar is written
@@ -309,6 +309,10 @@ def blob_bytes(report: Report, names: dict[str, Any]) -> dict[str, bytes]:
 def as_bytes(blob: Blob, names: dict[str, Any], file: str) -> bytes:
     """Return the bytes an ``expr`` blob evaluates to.
 
+    The expression is the one the load compiled, rather than
+    its source compiled again, because only that one holds
+    the modules the program gave the load.
+
     Args:
         blob: The node.
         names: The values its expression may read.
@@ -320,7 +324,7 @@ def as_bytes(blob: Blob, names: dict[str, Any], file: str) -> bytes:
     """
     assert blob.expr is not None
     try:
-        value = evaluate(blob.expr.source, names)
+        value = blob.expr.evaluate(names)
     except ExpressionError as refused:
         raise BuildError(
             f"data {blob.name!r}: {refused}",

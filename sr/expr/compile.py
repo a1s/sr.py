@@ -47,9 +47,15 @@ from typing import Any, Final
 from sr.errors import ExpressionError
 from sr.expr.builtins import GLOBALS, getattr_, getitem_, getslice_, mod_
 from sr.expr.literals import Lexed, lex
-from sr.expr.values import Function
+from sr.expr.values import Function, Namespace
 
-__all__ = ["Expression", "FinalNames", "compile_expression", "evaluate"]
+__all__ = [
+    "Expression",
+    "FinalNames",
+    "compile_expression",
+    "evaluate",
+    "runtime_with",
+]
 
 # The name the compiled function is given, and the prefix its helpers
 # share.  An expression may not use a name beginning with this, which is
@@ -58,8 +64,9 @@ RESERVED: Final = "_sr_"
 FUNCTION_NAME: Final = "_sr_expr"
 
 # What the compiled code runs against: the language's names, the four
-# resolvers, and an empty `__builtins__` where Python's would be.  One
-# dict shared by every expression.
+# resolvers, and an empty `__builtins__` where Python's would be.
+# Every expression shares this one dict.  The exception is a template
+# load with modules: `runtime_with` gives that load a copy to add them to.
 RUNTIME: Final[dict[str, Any]] = {
     "__builtins__": {},
     **GLOBALS,
@@ -589,8 +596,35 @@ class Expression:
         return self(*values)
 
 
+def runtime_with(modules: Mapping[str, Namespace]) -> dict[str, Any]:
+    """Return the globals to compile against, with a program's modules.
+
+    doc/template.md#modules-from-the-library: when a program gives
+    a template load modules, the load compiles every expression against
+    the dict this returns.  A module is then a global, as ``math`` is,
+    and not a name that evaluation looks up in the environment.
+    With no modules, this returns :data:`RUNTIME` itself.
+
+    Args:
+        modules: The modules, by name.
+
+    Raises:
+        ValueError: A module's name is one every expression has already.
+
+    """
+    if not modules:
+        return RUNTIME
+    taken = sorted(RUNTIME.keys() & modules.keys())
+    if taken:
+        raise ValueError(f"{taken[0]!r} is a name every expression has already")
+    return {**RUNTIME, **modules}
+
+
 def compile_expression(
-    source: str, *, known: frozenset[str] | set[str] | None = None
+    source: str,
+    *,
+    known: frozenset[str] | set[str] | None = None,
+    runtime: dict[str, Any] = RUNTIME,
 ) -> Expression:
     """Return an expression compiled to a function of its free names.
 
@@ -601,6 +635,9 @@ def compile_expression(
             and the declared fields.  ``None`` accepts any name and
             leaves the check to evaluation, which is what a test
             harness wants and a template load does not.
+        runtime: The globals to compile against: :data:`RUNTIME`,
+            or what :func:`runtime_with` made for a load's modules.
+            A name it holds is not a free name.
 
     Raises:
         ExpressionError: The expression does not parse, uses a construct
@@ -612,13 +649,14 @@ def compile_expression(
     Rejector(lexed.text).visit(tree)
     finder = Names()
     finder.visit(tree)
-    free = tuple(name for name in finder.found if name not in DEFINED)
+    defined = DEFINED if runtime is RUNTIME else frozenset(runtime) - {"__builtins__"}
+    free = tuple(name for name in finder.found if name not in defined)
     if known is not None:
         unknown = [name for name in free if name not in known]
         if unknown:
             raise ExpressionError(f"undefined: {unknown[0]}")
     rewritten = Rewriter().visit(tree)
-    return Expression(source, free, build(rewritten, free, source))
+    return Expression(source, free, build(rewritten, free, source, runtime))
 
 
 def parse(lexed: Lexed) -> ast.Expression:
@@ -691,7 +729,10 @@ class Literals(ast.NodeVisitor):
 
 
 def build(
-    tree: ast.Expression, names: tuple[str, ...], source: str
+    tree: ast.Expression,
+    names: tuple[str, ...],
+    source: str,
+    runtime: dict[str, Any],
 ) -> Callable[..., Any]:
     """Return the callable a rewritten tree compiles to.
 
@@ -704,6 +745,7 @@ def build(
         tree: The rewritten expression.
         names: The free names, which become the parameters.
         source: The original text, for the diagnostic and the code name.
+        runtime: The globals the callable runs against.
 
     """
     shell = ast.parse(f"def {FUNCTION_NAME}({', '.join(names)}):\n    return None")
@@ -722,7 +764,7 @@ def build(
         # a traceback out of the loader.
         raise ExpressionError(error.msg) from None
     made: dict[str, Any] = {}
-    exec(code, RUNTIME, made)  # noqa: S102 -- this is the sandbox
+    exec(code, runtime, made)  # noqa: S102 -- this is the sandbox
     function: Callable[..., Any] = made[FUNCTION_NAME]
     return function
 

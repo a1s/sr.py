@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Allow to add Starlark extension modules while loading a template.
 - Add the `regex` module to the Starlark expressions.
 - Switch from Go layouts to strftime directives everywhere.
 - Add `%f`, the microseconds, to the date format directives.
