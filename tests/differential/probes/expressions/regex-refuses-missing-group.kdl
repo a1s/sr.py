@@ -1,0 +1,20 @@
+// probes/expressions/regex-refuses-missing-group.kdl -- a replacement naming a group the pattern lacks.
+//
+// Go's `Expand` writes nothing for a group that does not exist.
+// The dialect refuses it, on every call, even where nothing matches.
+//
+// Both engines refuse it, so there is no answer file beside this probe:
+// the reference because it has no `regex` module yet, which `regex-module`
+// in `divergences.toml` registers, and this engine for the pattern.
+// Go's `regexp` takes it, so the reference's module must refuse it itself.
+// See doc/expressions.md#regex.
+
+report name="expressions/regex-refuses-missing-group" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=20 {
+      field expr=#"regex.replace('(a)', 'zzz', '$2')"# left=0 top=0 width=400 height=12 stretch=#true
+    }
+  }
+}

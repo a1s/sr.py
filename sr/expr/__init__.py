@@ -1,12 +1,13 @@
 """The expression engine: the dialect of doc/expressions.md, compiled.
 
-Eight modules, layered downward and importing in that order:
+Nine modules, layered downward and importing in that order:
 
 ===============  ==========================================================
 ``golayout``     Go reference-time layouts, for RFC 3339 and ``str``
 ``strftime``     the directives every date format a template gives takes
 ``values``       the value model: decimal, time, duration, record, set
 ``fmt``          the two percent formatters
+``regex``        the ``regex`` module: RE2 patterns, checked, run by ``re``
 ``builtins``     the names in scope, the method tables, the resolvers
 ``literals``     the tokens: literals by Starlark's rules, no stray form feed
 ``compile``      Python's parser, restricted and rewritten into a callable

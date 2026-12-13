@@ -1,0 +1,23 @@
+// probes/expressions/regex-limits.kdl -- the largest counts and nesting a pattern may have.
+//
+// A registered divergence: the reference has no `regex` module yet and
+// refuses the template.  See `divergences.toml`, entry `regex-module`.
+//
+// A count may be at most 1000, and so may the product of the counts
+// along any path through nested repetitions, which is Go's limit; a
+// `{n,}` counts `n`, and `*`, `+`, and `?` do not count.  Groups may nest
+// 100 deep.  Each of these is at the limit, and one more is refused.
+
+report name="expressions/regex-limits" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=100 {
+      field expr=#"str(regex.test('^a{1000}$', 'a' * 1000))"#          left=0 top=0 width=400 height=12 stretch=#true  // True
+      field expr=#"str(regex.test('^(a{10}){100}$', 'a' * 1000))"#     left=0 top=20 width=400 height=12 stretch=#true  // True: 10 times 100
+      field expr=#"str(regex.test('^(a{400,}){2}$', 'a' * 800))"#      left=0 top=40 width=400 height=12 stretch=#true  // True: `{n,}` is n
+      field expr=#"str(regex.test('^(a*){1000}$', ''))"#               left=0 top=60 width=400 height=12 stretch=#true  // True: `*` does not count
+      field expr=#"str(regex.test('(' * 100 + 'a' + ')' * 100, 'a'))"# left=0 top=80 width=400 height=12 stretch=#true  // True: 100 deep
+    }
+  }
+}

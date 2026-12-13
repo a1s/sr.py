@@ -1,0 +1,20 @@
+// probes/expressions/regex-escape.kdl -- what `regex.escape` puts a backslash before.
+//
+// A registered divergence: the reference has no `regex` module yet and
+// refuses the template.  See `divergences.toml`, entry `regex-module`.
+//
+// Exactly the characters Go's `regexp.QuoteMeta` escapes, and no more,
+// so that an escaped text matches itself and only itself.
+
+report name="expressions/regex-escape" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=80 {
+      field expr=#"regex.escape('1+1=2')"#                                   left=0 top=0 width=400 height=12 stretch=#true  // 1\+1=2
+      field expr=#"regex.escape(r'\.+*?()|[]{}^$')"#                         left=0 top=20 width=400 height=12 stretch=#true  // \\\.\+\*\?\(\)\|\[\]\{\}\^\$: each of them
+      field expr=#"regex.escape('a-b_c #,')"#                                left=0 top=40 width=400 height=12 stretch=#true  // a-b_c #,: nothing else
+      field expr=#"str(regex.test('^' + regex.escape('[x]') + '$', '[x]'))"# left=0 top=60 width=400 height=12 stretch=#true  // True
+    }
+  }
+}

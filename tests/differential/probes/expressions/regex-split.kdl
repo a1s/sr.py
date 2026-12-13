@@ -1,0 +1,26 @@
+// probes/expressions/regex-split.kdl -- where `regex.split` cuts.
+//
+// A registered divergence: the reference has no `regex` module yet and
+// refuses the template.  See `divergences.toml`, entry `regex-module`.
+//
+// The text is cut at each match.  An empty match at the very start
+// or end cuts nothing, a group adds nothing to the result,
+// and an empty text is one empty piece.
+
+report name="expressions/regex-split" {
+  font "body" file="../../../../example/fonts/Go-Regular.ttf" size=10
+  layout pagesize="A4" leftmargin=0 rightmargin=0 topmargin=0 bottommargin=0 {
+    style font="body" color="black"
+    detail height=180 {
+      field expr=#"repr(regex.split(',', 'a,b,'))"#           left=0 top=0 width=400 height=12 stretch=#true  // ["a", "b", ""]
+      field expr=#"repr(regex.split(',', ',a'))"#             left=0 top=20 width=400 height=12 stretch=#true  // ["", "a"]
+      field expr=#"repr(regex.split(',', ''))"#               left=0 top=40 width=400 height=12 stretch=#true  // [""]: one empty piece
+      field expr=#"repr(regex.split('', 'abc'))"#             left=0 top=60 width=400 height=12 stretch=#true  // ["a", "b", "c"]
+      field expr=#"repr(regex.split('', ''))"#                left=0 top=80 width=400 height=12 stretch=#true  // [""]
+      field expr=#"repr(regex.split('x*', 'axb'))"#           left=0 top=100 width=400 height=12 stretch=#true  // ["a", "b"]
+      field expr=#"repr(regex.split('x*', 'ax'))"#            left=0 top=120 width=400 height=12 stretch=#true  // ["a", ""]
+      field expr=#"repr(regex.split('(,)', 'a,b'))"#          left=0 top=140 width=400 height=12 stretch=#true  // ["a", "b"]: the group adds nothing
+      field expr=#"repr(regex.split(r'\s*;\s*', 'a ; b;c'))"# left=0 top=160 width=400 height=12 stretch=#true  // ["a", "b", "c"]
+    }
+  }
+}

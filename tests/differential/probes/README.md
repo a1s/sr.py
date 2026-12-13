@@ -372,6 +372,32 @@ the reference gave, and names the section of `doc/` that answer became.
 | `expressions/lambda-keyword-only` | a bare `*` among them |
 | `expressions/lambda-debug-name` | a parameter named `__debug__` |
 | `expressions/function-repr` | what a predeclared function and a bound method print as |
+| `expressions/regex-test` | what `regex.test` answers, and the meanings that do not vary |
+| `expressions/regex-flags` | how far a flag group reaches |
+| `expressions/regex-classes` | what a class and a general category hold |
+| `expressions/regex-fold` | what `(?i)` takes to be the same letter |
+| `expressions/regex-extract` | the shape of what `regex.extract` returns |
+| `expressions/regex-iteration` | where a match may be empty |
+| `expressions/regex-split` | where `regex.split` cuts |
+| `expressions/regex-replace` | what a replacement may name |
+| `expressions/regex-escape` | what `regex.escape` puts a backslash before |
+| `expressions/regex-limits` | the largest counts and nesting a pattern may have |
+| `expressions/regex-refuses-posix-class` | a POSIX class |
+| `expressions/regex-refuses-unbraced-category` | a one-letter category without braces |
+| `expressions/regex-refuses-script` | a script where a general category goes |
+| `expressions/regex-refuses-quote` | a quoted run of text, `\Q...\E` |
+| `expressions/regex-refuses-ungreedy-flag` | the `U` flag |
+| `expressions/regex-refuses-octal` | an octal escape |
+| `expressions/regex-refuses-class-range-end` | a range that starts at a class |
+| `expressions/regex-refuses-middle-dash` | a `-` between two ranges |
+| `expressions/regex-refuses-twice-named` | two groups with one name |
+| `expressions/regex-refuses-repeated-flags` | a repetition right after a flag group |
+| `expressions/regex-refuses-empty-flags` | a flag group with no flag |
+| `expressions/regex-refuses-bare-brace` | a `{` that does not begin a count |
+| `expressions/regex-refuses-deep-nesting` | groups nested 101 deep |
+| `expressions/regex-refuses-surrogate` | a `\x{..}` that names a surrogate |
+| `expressions/regex-refuses-dollar-name` | a group named in a replacement without braces |
+| `expressions/regex-refuses-missing-group` | a replacement naming a group the pattern lacks |
 | `values/dimensions` | what a dimension string means |
 | `values/colors` | what each colour spelling resolves to |
 | `values/hex-float` | a number the host's parser takes and the grammar does not |
@@ -542,6 +568,19 @@ All three differ until the reference follows: `strftime-date-formats`.
 `expressions/time-fields` and `records/datetime-no-offset` write their
 times with `strftime` and `str` now, which the two engines agree on,
 so that each still asks only its own question.
+
+After 0.3.0 came the `regex` module, which doc/expressions.md#regex
+describes and `regex-module` registers until the reference has one.
+Ten probes ask what its functions answer, each about one part of
+the dialect: the meanings that do not vary, flags, classes, folding,
+the shape of a match, empty matches, splitting, replacements, escaping,
+and the limits. Sixteen more, the `expressions/regex-refuses-*`,
+each hold one construct the dialect refuses and Go's `regexp` takes,
+so that the reference's module has to refuse it itself. Both engines
+refuse all sixteen today, the reference since `regex` is not a name
+it has, so they say `!refused`, and each will still be answered
+once the reference reads the pattern. A construct both libraries
+refuse has no probe; tests/unit/test_regex.py holds this engine to it.
 
 The CBOR encoding is compared over a part of the corpus, in
 [test_cbor.py](../test_cbor.py), and agrees wherever the NDJSON does,
