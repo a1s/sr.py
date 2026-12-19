@@ -1474,7 +1474,9 @@ class HostFunction(Function):
             raise self.failed(error) from error
         try:
             return self.convert(result)
-        except BadValue as refusal:
+        except (BadValue, ExpressionError) as refusal:
+            # The second, should a value of the engine's in the result
+            # refuse an operation the conversion makes of it.
             raise ExpressionError(f"result of {self.qualified}: {refusal}") from None
 
     def failed(self, error: Exception) -> ExpressionError:

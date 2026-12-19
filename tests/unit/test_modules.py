@@ -14,6 +14,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -543,14 +544,50 @@ def test_an_engine_dict_and_set_keep_their_types_when_converted() -> None:
         ("m.same('ab'.upper)()", "AB"),
         ("m.same(lambda: 4)()", 4),
         ("type(m.same(set([1])))", "set"),
+        ("m.same(set([(1, (2, 3))])) == set([(1, (2, 3))])", True),
+        ("type(list(m.same(set([(1, 2)])))[0])", "tuple"),
         ("m.same(b'raw') == b'raw'", True),
+        ("m.same(m) == m", True),
+        ("m.same(m.KINDS) == m.KINDS", True),
+        ("m.same(m.SPEC) == m.SPEC", True),
     ],
 )
 def test_a_value_a_template_passed_comes_back_as_it_was(
     source: str, answer: Any
 ) -> None:
-    modules = {"m": {"same": lambda value: value}}
+    """A module with a list or record constant is still equal to itself."""
+    modules = {
+        "m": {
+            "same": lambda value: value,
+            "KINDS": ("mass", "length"),
+            "SPEC": {"units": ["kg", "lb"]},
+        }
+    }
     assert evaluated(source, modules) == answer
+
+
+def test_a_dict_of_the_engine_s_keeps_a_tuple_key() -> None:
+    modules = {"m": {"give": lambda: FrozenDict({(1, EXACT): "a"})}}
+    assert evaluated("type(list(m.give())[0])", modules) == "tuple"
+    assert evaluated("type(list(m.give())[0][1])", modules) == "decimal"
+    assert evaluated("m.give()[(1, decimal('1.5'))]", modules) == "a"
+
+
+class Shape(Enum):
+    """A program's enum, hashable, whose value a set could not hold."""
+
+    SQUARE = [1, 2]  # noqa: RUF012 -- the point is the unhashable value
+
+
+def test_an_element_that_converts_to_something_unhashable_is_refused() -> None:
+    modules = {"m": {"give": lambda: Set([Shape.SQUARE])}}
+    said = (
+        "result of m.give: a set's element or a dict's key became list,"
+        " which is not hashable"
+    )
+    with pytest.raises(ExpressionError) as raised:
+        evaluated("m.give()", modules)
+    assert str(raised.value) == said
 
 
 @pytest.mark.parametrize(

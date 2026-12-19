@@ -33,7 +33,7 @@ from types import ModuleType
 from typing import Any
 from uuid import UUID
 
-from sr.errors import BadValue
+from sr.errors import BadValue, ExpressionError
 from sr.expr.builtins import GLOBALS, PREDEFINED
 from sr.expr.values import (
     CALLABLE_NAMES,
@@ -47,6 +47,8 @@ from sr.expr.values import (
     Record,
     Set,
     Time,
+    hashable,
+    type_name,
     without_surrogates,
 )
 
@@ -76,10 +78,11 @@ DEEPEST = 100
 # not hold bytes or a function, but a template may pass either to one.
 KEPT = (bytes, Function)
 
-# This engine's containers that `host_value` would not keep, as it
-# makes a dict a record and refuses a set and a module.  A result
-# is one of them still, with what it holds converted.
-WALKED = (FrozenDict, Set, Namespace)
+# This engine's containers, which a function's result may hold
+# as a template made them.  A result keeps each one's type,
+# where `host_value` would make a dict a record and refuse a set and
+# a module, and keeps the container itself where nothing in it changed.
+WALKED = (Record, FrozenList, FrozenDict, Set, Namespace)
 
 
 def fields_of(row: Any) -> dict[Any, Any] | None:
@@ -353,13 +356,17 @@ def engine_callable(value: Any) -> bool:
 
 
 def walked(
-    value: FrozenDict | Set | Namespace, within: frozenset[int]
-) -> FrozenDict | Set | Namespace:
+    value: Record | FrozenList | FrozenDict | Set | Namespace,
+    within: frozenset[int],
+) -> Record | FrozenList | FrozenDict | Set | Namespace:
     """Return one of this engine's containers with what it holds converted.
 
-    It is the container itself where nothing in it changed,
-    which is what one a template passed holds, so that a module
-    the function hands back is still the module.
+    It is the container itself where nothing in it changed, which is
+    what one a template passed holds, at every depth.  A module the
+    function hands back is then still the module, and equal to it,
+    since a module is equal only to itself.  A set's elements and
+    a dict's keys are converted by :func:`hashed`, which keeps
+    them hashable.
 
     Args:
         value: The container, from a function's result.
@@ -370,19 +377,60 @@ def walked(
             refuses a function's result.
 
     """
+    if isinstance(value, Record):
+        names = [name_of(name) for name in value.fields]
+        fields = converted(value.fields.values(), within)
+        if unchanged(names, value.fields) and unchanged(fields, value.fields.values()):
+            return value
+        return Record(dict(zip(names, fields, strict=True)))
+    if isinstance(value, FrozenList):
+        items = converted(value, within)
+        return value if unchanged(items, value) else FrozenList(items)
     if isinstance(value, FrozenDict):
-        keys = converted(value.keys(), within)
+        keys = [hashed(key, within) for key in value.keys()]
         items = converted(value.values(), within)
         if unchanged(keys, value.keys()) and unchanged(items, value.values()):
             return value
         return FrozenDict(zip(keys, items, strict=True))
     if isinstance(value, Set):
-        items = converted(value, within)
+        items = [hashed(item, within) for item in value]
         return value if unchanged(items, value) else Set(items, frozen=value.frozen)
     members = converted(value.members.values(), within)
     if unchanged(members, value.members.values()):
         return value
     return Namespace(value.name, dict(zip(value.members, members, strict=True)))
+
+
+def hashed(value: Any, within: frozenset[int]) -> Any:
+    """Return a set's element or a dict's key from a function's result.
+
+    It is converted as anything else in the result is, except that
+    a tuple stays a tuple, with its elements converted the same way.
+    A tuple elsewhere becomes a list, as it does in a record,
+    and a list is neither an element nor a key.
+
+    Args:
+        value: The element or the key.
+        within: The containers it sits in.
+
+    Raises:
+        BadValue: It is refused, or what it becomes is not hashable.
+
+    """
+    if isinstance(value, tuple):
+        if len(within) >= DEEPEST:
+            raise BadValue(f"nested more than {DEEPEST} deep")
+        inside = within | {id(value)}
+        items = [hashed(item, inside) for item in value]
+        return value if unchanged(items, value) else tuple(items)
+    found = host_value(value, within, returned=True)
+    try:
+        return hashable(found)
+    except ExpressionError:
+        kind = type_name(found)
+        raise BadValue(
+            f"a set's element or a dict's key became {kind}, which is not hashable"
+        ) from None
 
 
 def converted(values: Iterable[Any], within: frozenset[int]) -> list[Any]:

@@ -937,7 +937,9 @@ What a function returns is converted as a record's values are,
 including what is inside the engine's own records and lists.
 A function, a builtin, a module, a set, or bytes that the template
 passed the function comes back as it was. A dict becomes a record,
-as it does in a record's values, even one the template passed.
+as it does in a record's values, even one the template passed,
+and so does a tuple become a list, except as a set's element
+or a dict's key, where it stays a tuple, since a list could not be one.
 A result with no counterpart is an error that names the function,
 and so is an exception the function raises. Either stops the build
 with an error naming the node, the property, and the record,
