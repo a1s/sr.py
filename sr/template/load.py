@@ -13,6 +13,9 @@ Three things happen here that are not simply copying values across.
   doc/template.md#validation asks that they parse and because
   every later stage wants the compiled form anyway.  One that
   will not compile is a diagnostic and a ``None`` in its place.
+  The modules a program gave the load are compiled into every
+  expression as globals, so the load is where they are made:
+  doc/template.md#modules-from-the-library.
 
 * **Referenced templates are read.**  ``subreport template=`` "is read
   when this template is read", so a ``.kdl`` named by one is loaded
@@ -42,13 +45,15 @@ import base64
 import binascii
 import gzip
 import zlib
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from sr import kdl
 from sr.errors import Diagnostic, ExpressionError, TemplateError
-from sr.expr import Expression, compile_expression
+from sr.expr import Expression, compile_expression, runtime_with
+from sr.host import host_modules
 from sr.template import model
 from sr.template.model import (
     ALIGNS,
@@ -192,6 +197,11 @@ def load(path: Path | str, options: Options | None = None) -> Loaded:
         path: The ``.kdl`` file to read.
         options: What to ask of the load; the defaults otherwise.
 
+    Raises:
+        ValueError: A name in ``options.modules`` breaks a rule.
+        TypeError: Something in ``options.modules`` has the wrong type,
+            or a constant there has no counterpart in the language.
+
     """
     loader = Loader(options)
     named = Path(path)
@@ -220,6 +230,11 @@ def load_text(
             working directory has moved to since.
         options: What to ask of the load; the defaults otherwise.
 
+    Raises:
+        ValueError: A name in ``options.modules`` breaks a rule.
+        TypeError: Something in ``options.modules`` has the wrong type,
+            or a constant there has no counterpart in the language.
+
     """
     loader = Loader(options)
     return checked(loader, loader.text(text, file, basedir or Path()))
@@ -234,6 +249,9 @@ def read(path: Path | str, options: Options | None = None) -> Report:
 
     Raises:
         TemplateError: The template is invalid, with every diagnostic.
+        ValueError: A name in ``options.modules`` breaks a rule.
+        TypeError: Something in ``options.modules`` has the wrong type,
+            or a constant there has no counterpart in the language.
 
     """
     return load(path, options).require()
@@ -256,7 +274,7 @@ def checked(loader: Loader, report: Report | None) -> Loaded:
     errors = list(loader.diagnostics)
     warnings: list[Diagnostic] = list(loader.warnings)
     if report is not None:
-        found, warned = validate(report)
+        found, warned = validate(report, frozenset(loader.modules))
         errors.extend(found)
         warnings.extend(warned)
     return Loaded(report, tuple(errors), tuple(warnings))
@@ -266,21 +284,28 @@ def checked(loader: Loader, report: Report | None) -> Loaded:
 class Options:
     """What a caller asks of a load beyond the file to read.
 
-    Both are doc/template.md#unknown-names', and both reach every template
-    a load touches, including the ones a ``subreport template=`` pulls in:
-    a name is deliberate or it is not, and that does not change with the
-    file it appears in.
+    Each reaches every template a load touches, including the ones
+    a ``subreport template=`` pulls in.  The first two are
+    doc/template.md#unknown-names': a name is deliberate or it is not,
+    and that does not change with the file it appears in.
+    The modules are doc/template.md#modules-from-the-library,
+    and every expression the load compiles can call them.
 
     Attributes:
         accepted: Names to take in silence wherever they appear,
             as ``--accept`` supplies them.  A template's own ``accept``
             adds to this rather than replacing it.
         strict: Whether an unknown name is an error rather than a warning.
+        modules: The program's modules, by name: each a mapping
+            of its members' names to its functions and constants.
 
     """
 
     accepted: frozenset[str] = frozenset()
     strict: bool = False
+    # A mapping does not hash, and leaving it out keeps the options
+    # hashable, as they were before they held one.
+    modules: Mapping[str, Mapping[str, Any]] = field(default_factory=dict, hash=False)
 
 
 class Loader:
@@ -292,6 +317,8 @@ class Loader:
 
     Attributes:
         options: What the caller asked of this load.
+        modules: The program's modules, as the language holds them.
+        runtime: What every expression of the load is compiled against.
         diagnostics: Everything found, across every file, in order.
         warnings: What was found that does not refuse the template.
 
@@ -300,11 +327,22 @@ class Loader:
     def __init__(self, options: Options | None = None) -> None:
         """Start a load with nothing read.
 
+        The modules are made first, so that a program's mistake in them
+        is raised before any file is read, rather than reported
+        as something wrong with the template.
+
         Args:
             options: What the caller asks of it; the defaults otherwise.
 
+        Raises:
+            ValueError: A module's or a member's name breaks a rule.
+            TypeError: A name is not a string, a module is not a mapping,
+                or a constant has no counterpart in the language.
+
         """
         self.options = options or Options()
+        self.modules = host_modules(self.options.modules)
+        self.runtime = runtime_with(self.modules)
         self.diagnostics: list[Diagnostic] = []
         self.warnings: list[Diagnostic] = []
         # Resolved path -> the report it holds.  A file named twice
@@ -691,7 +729,7 @@ class Loader:
         if source is None:
             return None
         try:
-            return compile_expression(source)
+            return compile_expression(source, runtime=self.runtime)
         except ExpressionError as refused:
             node.error(f"{refused.message} {refused.where()}".strip(), prop)
             return None

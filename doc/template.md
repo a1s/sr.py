@@ -23,6 +23,7 @@ and paginated are in [layout.md](layout.md). Expressions are specified in
   - [`records`](#records)
   - [Data input](#data-input)
   - [Records from the library](#records-from-the-library)
+  - [Modules from the library](#modules-from-the-library)
   - [`variable`](#variable)
   - [`font`](#font)
   - [`data`](#data)
@@ -864,6 +865,113 @@ An undeclared member keeps the type it arrived with, which JSON could not
 have given it: a decimal stays exact, and a time stays a time. A duration
 has no member type, so a `timedelta` goes in a member left undeclared,
 and an expression reads it as `THIS["name"]`.
+
+### Modules from the library
+
+A program that loads a template through the library may give the load
+modules of its own. Every expression of the template can then call
+their functions and read their constants, as it does `math`'s:
+
+```python
+import decimal
+
+from sr.api import build_records
+from sr.template import Options, load
+
+FACTORS = {"lb": decimal.Decimal("2.20462262")}
+
+
+def convert(amount, unit):
+    """Return a weight in kilograms in another unit."""
+    return amount.value * FACTORS[unit]
+
+
+modules = {"units": {"convert": convert, "KINDS": ("length", "mass")}}
+loaded = load("shipment.kdl", Options(modules=modules))
+result = build_records(loaded, rows)
+```
+
+```kdl
+field expr="units.convert(weight, 'lb')" format="%.2f"
+```
+
+`Options.modules` maps each module's name to its members by name,
+and a member is a function or a constant. `load`, `load_text`,
+and `read` take the modules, and they reach every template the load
+reads, including the ones a [`subreport template=`](#subreport)
+pulls in. `sr.api.build` and `build_records` load a template given
+as a path without modules, so a program that has some loads
+the template first and builds what the load returned.
+What a template sees of a module is
+[expressions.md](expressions.md#application-modules).
+
+**Names.** A module's name is an identifier that is not a Python
+keyword, does not begin with `_`, and is not a name every expression
+has already, such as `math`, `len`, or `PAGE_NUMBER`. A member's name
+is an identifier that is not a keyword. A name that breaks a rule is
+a `ValueError` from the load, and a name that is not a string,
+or a module that is not a mapping, is a `TypeError`. Either is raised
+before any file is read, since the mistake is the program's rather
+than the template's. A `parameter` or `variable` named like a module,
+or a group whose `_COUNT` or `_PAGE_NUMBER` name is a module's,
+is a [validation](#validation) error instead, since that one names
+the declaration in the template.
+
+**Constants** are converted when the template loads, as
+a [record's values](#records-from-the-library) are: a tuple becomes
+a list, and a `decimal.Decimal` an exact decimal. One with no
+counterpart, such as a set, is a `TypeError` from the load.
+Every build of the loaded template reads what the constant became,
+and changing the mapping after the load changes nothing.
+
+**Functions** are called with the arguments as the engine holds them,
+not converted to Python's types: an exact decimal is `sr.expr.Decimal`,
+whose `value` is a `decimal.Decimal`, a time is `sr.expr.Time`,
+a record is `sr.expr.Record`, and a module is `sr.expr.Namespace`.
+A lambda the template passes may be called. A function gets only
+the arguments the expression passes, and no other name the
+expression could read. For the engine's own rules, `sr.expr`
+exports `truthy`, `format_value`, `apply_format`, and `type_name`.
+
+What a function returns is converted as a record's values are,
+including what is inside the engine's own records and lists.
+A function, a builtin, a module, a set, or bytes that the template
+passed the function comes back as it was. A dict becomes a record,
+as it does in a record's values, even one the template passed,
+and so does a tuple become a list, except as a set's element
+or a dict's key, where it stays a tuple, since a list could not be one.
+A result with no counterpart is an error that names the function,
+and so is an exception the function raises. Either stops the build
+with an error naming the node, the property, and the record,
+as for any expression that fails.
+
+**A function must answer the same for the same arguments,
+for the length of a build.** The engine cannot check this,
+and it depends on it. A band is measured once when it fits,
+and more than once when an eject intervenes or a group keeps rows
+together ([Cost](layout.md#cost)), and a band measured again may use
+what was found the first time rather than evaluate anything. A group's
+key may be evaluated ahead of its record, to look ahead, and a field
+with `evaltime` runs when its scope ends, not in the order of the records.
+So a function may be called any number of times, including none,
+and in any order. It must not read a clock, since `BUILD_TIME` is
+the [one clock](expressions.md#determinism) a template has. It must
+not count its calls or keep state between them. A lookup in a database
+is safe only if the data do not change while the build runs: the safe
+way is to read what the build needs first and look it up in memory.
+Two builds of one loaded template call the functions again, and those
+may answer differently in the second build.
+
+**The template is not trusted with the program's code.** It can call
+a function and read a constant, and nothing else: a function has no
+attribute an expression can reach, and a result is converted before
+the expression sees it, so no object of the program's enters it.
+The function runs as ordinary Python with the program's rights,
+and it should treat its arguments as input that a template's author
+chose.
+
+The command line gives a load no modules, since it would have to import
+the program's code from a flag.
 
 ### `variable`
 
@@ -2227,6 +2335,9 @@ Validation runs once, at load, before any data is read. It checks:
   since resolution puts those first and the declaration would be unreachable.
   For a `group` the derived names count too: a group may not be called `PAGE`
   or `DATA`, because `PAGE_COUNT` and `DATA_COUNT` already exist.
+  The [application modules](#modules-from-the-library) the load was given
+  count as well: a `parameter` or `variable` may not be named like one,
+  and a group may not derive the name of one.
 - Every `style font=` names a defined `font`.
 - Every `itergrp` / `resetgrp` names a defined `group`, and every `evaltime` names
   `report`, `page`, `column`, or a defined group.

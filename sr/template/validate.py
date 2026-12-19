@@ -141,6 +141,7 @@ class Visit:
         report: The document.
         outlines: The outline names the whole load offers, or ``None``
             where one of them is computed and the set is unknowable.
+        modules: The names of the modules the program gave the load.
         diagnostics: Its errors, naming its own file.
         warnings: Its warnings, likewise.
 
@@ -148,6 +149,7 @@ class Visit:
 
     report: Report
     outlines: frozenset[str] | None = None
+    modules: frozenset[str] = frozenset()
     diagnostics: Diagnostics = field(default_factory=Diagnostics)
     warnings: Diagnostics = field(default_factory=Diagnostics)
 
@@ -157,11 +159,16 @@ class Visit:
         self.warnings.file = self.report.file
 
 
-def validate(report: Report) -> tuple[tuple[Diagnostic, ...], tuple[Diagnostic, ...]]:
+def validate(
+    report: Report,
+    modules: frozenset[str] = frozenset(),
+) -> tuple[tuple[Diagnostic, ...], tuple[Diagnostic, ...]]:
     """Check a template and every template it names.
 
     Args:
         report: The model to check.
+        modules: The names of the modules the program gave the load,
+            which no template of it may declare.
 
     Returns:
         The errors and the warnings, each in the order they were found,
@@ -173,7 +180,7 @@ def validate(report: Report) -> tuple[tuple[Diagnostic, ...], tuple[Diagnostic, 
     errors: list[Diagnostic] = []
     warnings: list[Diagnostic] = []
     for one in reachable:
-        visit = Visit(one, outlines=names)
+        visit = Visit(one, outlines=names, modules=modules)
         check(visit)
         errors.extend(visit.diagnostics)
         warnings.extend(visit.warnings)
@@ -390,34 +397,54 @@ def walk_embedded(
 def reserved_names(visit: Visit) -> None:
     """Report a declaration the engine's own names would hide.
 
+    A module the program gave the load hides one too, since
+    it is a global of every expression, as the engine's names are.
+
     Args:
         visit: The document and its collectors.
 
     """
-    taken = frozenset(PREDEFINED) | frozenset(GLOBALS)
     for space in spaces(visit.report):
         for parameter in space.parameters:
-            if parameter.name in taken:
+            hider = hidden_by(visit, parameter.name)
+            if hider is not None:
                 visit.diagnostics.error(
-                    f"{parameter.name!r} is a predefined name, so a parameter "
+                    f"{parameter.name!r} is {hider}, so a parameter "
                     "called that is unreachable",
                     path=parameter.path,
                 )
         for variable in space.variables:
-            if variable.name in taken:
+            hider = hidden_by(visit, variable.name)
+            if hider is not None:
                 visit.diagnostics.error(
-                    f"{variable.name!r} is a predefined name, so a variable "
+                    f"{variable.name!r} is {hider}, so a variable "
                     "called that is unreachable",
                     path=variable.path,
                 )
         for group in space.groups:
             for suffix in GROUP_SUFFIXES:
-                if group.name + suffix in taken:
+                hider = hidden_by(visit, group.name + suffix)
+                if hider is not None:
                     visit.diagnostics.error(
                         f"a group named {group.name!r} derives "
-                        f"{group.name + suffix!r}, which is a predefined name",
+                        f"{group.name + suffix!r}, which is {hider}",
                         path=group.path,
                     )
+
+
+def hidden_by(visit: Visit, name: str) -> str | None:
+    """Return what a declared name would be hidden by, or ``None``.
+
+    Args:
+        visit: The document, and the modules of its load.
+        name: The name a declaration gives.
+
+    """
+    if name in PREDEFINED or name in GLOBALS:
+        return "a predefined name"
+    if name in visit.modules:
+        return "an application module"
+    return None
 
 
 def declarations(visit: Visit) -> None:

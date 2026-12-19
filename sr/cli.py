@@ -54,7 +54,6 @@ from sr.errors import (
     TemplateError,
     UnknownParameter,
 )
-from sr.expr import evaluate
 from sr.expr.values import go_shortest, quote
 from sr.fonts.resolve import Resolution, Resolver
 from sr.pdf import render as render_pdf
@@ -1167,7 +1166,7 @@ def as_bytes(blob: Blob, names: dict[str, Any]) -> bytes:
 
     """
     assert blob.expr is not None
-    value = evaluate(blob.expr.source, names)
+    value = blob.expr.evaluate(names)
     if isinstance(value, bytes):
         return value
     return str(value).encode()
@@ -1197,7 +1196,7 @@ def parameter_values(report: Report, params: dict[str, str]) -> dict[str, Any]:
             found[one.name] = one.value
         elif one.defaultexpr is not None:
             try:
-                found[one.name] = evaluate(one.defaultexpr.source, dict(found))
+                found[one.name] = one.defaultexpr.evaluate(dict(found))
             except (ExpressionError, ValueError, TypeError):
                 continue
     return found

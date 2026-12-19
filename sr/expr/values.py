@@ -43,9 +43,17 @@ Four rules are the reason this is a module rather than a few aliases.
 from __future__ import annotations
 
 import decimal
+import inspect
 import math
 import re
-from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Hashable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from datetime import UTC, datetime, timedelta, tzinfo
 from fractions import Fraction
 from functools import partial
@@ -53,7 +61,7 @@ from types import CodeType
 from typing import Any, Final
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sr.errors import ExpressionError
+from sr.errors import BadValue, ExpressionError
 from sr.expr import golayout
 from sr.expr.strftime import strftime
 
@@ -65,6 +73,7 @@ __all__ = [
     "FrozenDict",
     "FrozenList",
     "Function",
+    "HostFunction",
     "Namespace",
     "Record",
     "Set",
@@ -1268,9 +1277,19 @@ class Function:
         self.parameters = parameters
         self.required = required
 
+    @property
+    def name(self) -> str:
+        """Return what the language calls the function, in a message.
+
+        A lambda has no name of its own, and the reference calls every
+        one ``lambda``.  :class:`HostFunction` names its member instead.
+
+        """
+        return "lambda"
+
     def __repr__(self) -> str:
         """Spell the function the way the reference prints one."""
-        return "<function lambda>"
+        return f"<function {self.name}>"
 
     def __call__(self, *values: Any, **named: Any) -> Any:
         """Call the lambda, refusing a re-entry and a bad argument list.
@@ -1292,7 +1311,7 @@ class Function:
         """
         code = self.call.__code__
         if code in RUNNING:
-            raise ExpressionError("function lambda called recursively")
+            raise ExpressionError(f"function {self.name} called recursively")
         RUNNING.add(code)
         try:
             return self.call(*values, **named)
@@ -1321,26 +1340,25 @@ class Function:
 
         """
         parameters = self.parameters
+        called = f"function {self.name}"
         if not parameters:
             given = len(values) + len(named)
-            return ExpressionError(
-                f"function lambda accepts no arguments ({given} given)"
-            )
+            return ExpressionError(f"{called} accepts no arguments ({given} given)")
         if len(values) > len(parameters):
             most = "at most " if self.required < len(parameters) else ""
             plural = "" if len(parameters) == 1 else "s"
             return ExpressionError(
-                f"function lambda accepts {most}{len(parameters)} "
+                f"{called} accepts {most}{len(parameters)} "
                 f"positional argument{plural} ({len(values)} given)"
             )
         for name in named:
             if name not in parameters:
                 return ExpressionError(
-                    f'function lambda got an unexpected keyword argument "{name}"'
+                    f'{called} got an unexpected keyword argument "{name}"'
                 )
             if parameters.index(name) < len(values):
                 return ExpressionError(
-                    f'function lambda got multiple values for parameter "{name}"'
+                    f'{called} got multiple values for parameter "{name}"'
                 )
         missing = [
             name
@@ -1350,10 +1368,153 @@ class Function:
         if missing:
             plural = "" if len(missing) == 1 else "s"
             return ExpressionError(
-                f"function lambda missing {len(missing)} "
+                f"{called} missing {len(missing)} "
                 f"argument{plural} ({', '.join(missing)})"
             )
         return None
+
+
+class HostFunction(Function):
+    """A function from a program's module, as an expression calls it.
+
+    doc/template.md#modules-from-the-library is what this implements.
+    It keeps two things :class:`Function` adds to a Python callable:
+    a repr with no address in it, and the reference's wording for
+    arguments that do not fit, with the member's name where a lambda's
+    says ``lambda``.  The parameters are read once, from the signature,
+    and only where every one is an ordinary positional-or-keyword
+    parameter does that wording apply.  Otherwise Python's own
+    message is given, after the function's name.
+
+    Four things differ from a lambda's.  The result is converted,
+    by what the load passes in, so that this module imports nothing
+    above it.  An exception the function raises names the function.
+    Its type and repr are a builtin's, which is what the Go engine
+    answers for a function a program gives it.  And a re-entry is
+    not refused: the program's function may have no code object to keep
+    in :data:`RUNNING`, and whether it recurses is the program's business.
+
+    Attributes:
+        module: The name of the module the function is a member of.
+        member: The member's name, which is what the language calls it.
+        convert: What makes the result a value of the language,
+            raising :class:`~sr.errors.BadValue` where it cannot.
+        known: Whether ``parameters`` and ``required`` were read
+            from the function's signature.
+
+    """
+
+    __slots__ = ("convert", "known", "member", "module")
+
+    def __init__(
+        self,
+        module: str,
+        member: str,
+        call: Callable[..., Any],
+        convert: Callable[[Any], Any],
+    ) -> None:
+        """Hold a program's function under the name the module gives it.
+
+        Args:
+            module: The module's name.
+            member: The member's name.
+            call: The program's function.
+            convert: What makes its result a value of the language.
+
+        """
+        found = plain_signature(call)
+        parameters, required = found if found is not None else ((), 0)
+        super().__init__(call, parameters, required)
+        self.module = module
+        self.member = member
+        self.convert = convert
+        self.known = found is not None
+
+    @property
+    def name(self) -> str:
+        """Return the member's name, which is what the language calls it."""
+        return self.member
+
+    @property
+    def qualified(self) -> str:
+        """Return the name a template reaches the function by."""
+        return f"{self.module}.{self.member}"
+
+    def __repr__(self) -> str:
+        """Spell the function the way the reference prints a builtin."""
+        return f"<built-in function {self.member}>"
+
+    def __call__(self, *values: Any, **named: Any) -> Any:
+        """Call the function and return its result as the language holds it.
+
+        A binding failure is told from a :class:`TypeError`
+        the body raised as :meth:`Function.__call__` tells them apart.
+
+        Args:
+            *values: The positional arguments.
+            **named: The keyword arguments.
+
+        Raises:
+            ExpressionError: The arguments do not fit, the function raised,
+                or its result has no counterpart here.
+
+        """
+        try:
+            result = self.call(*values, **named)
+        except ExpressionError:
+            raise
+        except TypeError as error:
+            traceback = error.__traceback__
+            if self.known and traceback is not None and traceback.tb_next is None:
+                mismatch = self.mismatch(values, named)
+                if mismatch is not None:
+                    raise mismatch from None
+            raise self.failed(error) from error
+        except Exception as error:
+            raise self.failed(error) from error
+        try:
+            return self.convert(result)
+        except (BadValue, ExpressionError) as refusal:
+            # The second, should a value of the engine's in the result
+            # refuse an operation the conversion makes of it.
+            raise ExpressionError(f"result of {self.qualified}: {refusal}") from None
+
+    def failed(self, error: Exception) -> ExpressionError:
+        """Return the error an exception the function raised becomes.
+
+        Args:
+            error: What the function raised.
+
+        """
+        return ExpressionError(f"{self.qualified}: {type(error).__name__}: {error}")
+
+
+def plain_signature(call: Callable[..., Any]) -> tuple[tuple[str, ...], int] | None:
+    """Return a function's parameters and how many are required.
+
+    Only a signature whose every parameter is positional-or-keyword
+    is read, since those are the only kind a lambda has and the only
+    kind :meth:`Function.mismatch` describes.  A default makes every
+    later parameter take one too, so the required ones lead.
+
+    Args:
+        call: The function.
+
+    Returns:
+        The parameter names in order and the count without a default,
+        or ``None`` where there is no signature or it has another kind.
+
+    """
+    try:
+        signature = inspect.signature(call)
+    except (TypeError, ValueError):
+        return None
+    parameters = tuple(signature.parameters.values())
+    plain = inspect.Parameter.POSITIONAL_OR_KEYWORD
+    if any(one.kind is not plain for one in parameters):
+        return None
+    required = sum(1 for one in parameters if one.default is one.empty)
+    return tuple(one.name for one in parameters), required
 
 
 def callable_repr(value: Any) -> str:
@@ -1369,7 +1530,8 @@ def callable_repr(value: Any) -> str:
 
     """
     if isinstance(value, Function):
-        return "<function lambda>"
+        # A lambda's, or a program's function's as a builtin.
+        return repr(value)
     if isinstance(value, partial) and value.args:
         named = CALLABLE_NAMES.get(value.func)
         if named is not None:
@@ -1405,6 +1567,7 @@ TYPE_NAMES: Final = {
     Set: "set",
     Namespace: "module",
     Function: "function",
+    HostFunction: "builtin_function_or_method",
 }
 
 

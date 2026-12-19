@@ -30,6 +30,7 @@ from sr.expr.compile import (
     FinalNames,
     compile_expression,
     evaluate,
+    runtime_with,
 )
 from sr.expr.fmt import apply_format, format_value, interpolate
 from sr.expr.values import (
@@ -66,6 +67,7 @@ __all__ = [
     "format_value",
     "interpolate",
     "make",
+    "runtime_with",
     "truthy",
     "type_name",
 ]

@@ -64,6 +64,10 @@ guarantee it:
 - **Iteration order is fixed.** Dictionaries preserve insertion order
   and `set` iterates in first-seen order.
 
+A function of an [application module](#application-modules) is
+the program's, and the program promises the same of it:
+[template.md](template.md#modules-from-the-library) says what.
+
 ## Names in scope
 
 Resolution order, first match wins:
@@ -72,12 +76,14 @@ Resolution order, first match wins:
    and the rest.
 2. [Modules and builtins](#modules-and-builtins) — `math`, `time`, `regex`,
    `format`, …
-3. `parameter` names. A parameter's value has the type its
+3. [Application modules](#application-modules), which a program
+   gives the template load.
+4. `parameter` names. A parameter's value has the type its
    [declaration](template.md#parameter) gives, whether the caller
    gave it as text or as a Python value, or it came from `default`
    or `defaultexpr`.
-4. `variable` names.
-5. Declared fields of the current data record.
+5. `variable` names.
+6. Declared fields of the current data record.
 
 A record field shadowed by a variable of the same name is reachable as
 `THIS.<name>`. Fields are always reachable that way, which is also how to
@@ -618,6 +624,55 @@ a pattern without the nesting, as `a+$`.
 ### `format`
 
 See [Formatting](#formatting).
+
+### Application modules
+
+A program that loads a template through the library may give the load
+modules of its own, as [template.md](template.md#modules-from-the-library)
+describes. Each is a value of type `module`, as `math` is, and its members
+are the program's functions and constants. With a module `units` whose
+`convert` is a function and whose `KINDS` is `("length", "mass")`:
+
+| Expression | Result |
+|---|---|
+| `units.convert(weight, "lb")` | what the function returned, converted |
+| `units.KINDS` | `["length", "mass"]`, a list |
+| `type(units)` | `"module"` |
+| `type(units.convert)` | `"builtin_function_or_method"` |
+| `str(units.convert)` | `"<built-in function convert>"` |
+| `dir(units)` | `["KINDS", "convert"]` |
+| `units.missing` | error: `units has no member 'missing'` |
+
+A call that does not fit is said as for a lambda
+([Calling a function](#calling-a-function)), with the member's name
+where a lambda's message says `lambda`:
+`function convert missing 1 argument (unit)`. A function that takes
+a parameter a lambda cannot have, such as `*args`, gives Python's
+own message after the function's name. An error the function raises
+names it too: `units.convert: KeyError: 'oz'`. A function of a module
+may be entered again, since the rule against it is about a `lambda`.
+
+**A function sees only its arguments.** It does not see `PAGE_NUMBER`,
+`THIS`, a parameter, a variable, a record's field, or another module
+unless the expression passes it. The names an expression reads
+are then the ones the engine can see, which is what reusing a group's
+key and deferring a field with `evaltime` depend on. A module passed
+as an argument arrives as the engine's module value.
+
+**A result is converted as it returns,** as a record's value from
+the library is: a `decimal.Decimal` becomes an exact decimal,
+a `datetime` a time, a mapping or an object a record, and a tuple a list.
+A result with no counterpart is an error naming the function:
+`result of units.convert: want a value a record can hold, got set`.
+
+A template that uses a module its load was not given fails where
+the expression is evaluated, with `undefined: units`, as it would
+for any unknown name. A `parameter` or a `variable` named like
+a module is refused when the template loads, since the module would
+hide it, and so is a group whose `_COUNT` or `_PAGE_NUMBER` name
+is a module's. A group's own name is not one an expression reads,
+so a group may be named like a module. A record field with a module's name
+is shadowed, as one named `math` is, and stays reachable as `THIS.units`.
 
 ## Strings
 

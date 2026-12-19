@@ -41,26 +41,19 @@ mappings, or objects whose fields have names, such as the rows a database
 query fetches.  Those values are typed too, so they are coerced the way
 a subreport's elements are, once the host's own types have become this
 engine's: a ``decimal.Decimal`` an exact decimal, a ``datetime`` a time,
-and so on, as :func:`host_value` lists them.  An undeclared member keeps
-its type, which JSON could not have given it: a decimal is still exact.
+and so on, as :func:`sr.host.host_value` lists them.  An undeclared member
+keeps its type, which JSON could not have given it: a decimal is still exact.
 
 """
 
 from __future__ import annotations
 
 import codecs
-import dataclasses
-import decimal
 import json
-import numbers
 from collections.abc import Iterable, Mapping
 from collections.abc import Set as AbstractSet
-from datetime import UTC, date, datetime, timedelta
-from enum import Enum
 from pathlib import Path
-from types import ModuleType
 from typing import Any, TextIO
-from uuid import UUID
 
 from sr.errors import BadValue, BuildError, Location
 from sr.expr.values import (
@@ -68,20 +61,18 @@ from sr.expr.values import (
     Duration,
     FrozenDict,
     FrozenList,
-    Namespace,
     Record,
-    Set,
     Time,
     go_shortest,
     json_without_surrogates,
     type_name,
     without_surrogates,
 )
+from sr.host import fields_of, host_type, host_value, name_of, unread
 from sr.template.model import Member, Records, freeze, parse_text
 
 __all__ = [
     "coerce",
-    "host_value",
     "read_records",
     "records_from",
     "records_given",
@@ -99,17 +90,6 @@ UTF16_MARKS = tuple(
     mark.decode("utf-8", "surrogateescape")
     for mark in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
 )
-
-# What a host's record holds as it was given, by exact type: JSON's numbers
-# and booleans, and this engine's own values.  Text is not one, as it may
-# hold a surrogate, and a subclass is not one, as ``type`` would name it.
-SCALARS = (bool, int, float, Decimal, Time, Duration)
-
-# How deep a host's value may nest, records and lists together:
-# deeper than any report's data are nested, and shallow enough that
-# whatever reads the value later stays well inside Python's limit
-# on recursion.
-DEEPEST = 100
 
 # The records and lists that values rows hold directly became,
 # by the identity of each value: the value, kept so that no other
@@ -465,273 +445,6 @@ def given_value(value: Any, shared: Shared | None) -> Any:
     if type(made) in (Record, FrozenList):
         shared[key] = (value, made)
     return made
-
-
-def fields_of(row: Any) -> dict[Any, Any] | None:
-    """Return a host value's fields by name, or ``None`` if it has none.
-
-    Five shapes have them, tried in this order:
-
-    * a mapping, such as a ``dict`` or SQLAlchemy's ``RowMapping``;
-    * a named tuple, by its ``_asdict``, which SQLAlchemy's ``Row`` has;
-    * anything with ``keys`` and item access, which is what ``dict``
-      itself takes, such as ``sqlite3.Row``;
-    * a dataclass instance, by its fields; and
-    * any other object, by its attributes.
-
-    The last two read what :func:`attributes` gives: the public
-    attributes the object holds, so an ORM entity loads nothing.
-    An object that holds no public attribute has no fields,
-    and neither has a function, a method, a class, a module,
-    or an exception: each is more likely a value the program
-    forgot to call or to load than a record with nothing in it.
-    A plain tuple has no names and a list has none either,
-    so neither is a row.
-
-    Args:
-        row: The value.
-
-    Raises:
-        BadValue: Reading the fields raised, as the host's own code can:
-            a driver's or an ORM's runs here.
-
-    """
-    try:
-        if isinstance(row, type):
-            return None
-        if isinstance(row, Mapping):
-            return dict(row)
-        if callable(getattr(row, "_asdict", None)):
-            return dict(row._asdict())
-        keys = getattr(row, "keys", None)
-        if callable(keys) and hasattr(row, "__getitem__"):
-            return {key: row[key] for key in keys()}
-        held = attributes(row) if readable(row) else None
-        if held is None:
-            return None
-        if dataclasses.is_dataclass(row):
-            names = [one.name for one in dataclasses.fields(row)]
-            held = {name: held[name] for name in names if name in held}
-        return held or None
-    except Exception as raised:
-        raise BadValue(
-            f"reading its fields raised {host_type(raised)}: {raised}"
-        ) from raised
-
-
-def readable(value: Any) -> bool:
-    """Return whether a value's attributes, if it has any, are its fields.
-
-    This engine's own containers keep their contents in slots,
-    and are not records either: its list stays a list, and its set
-    and its module are refused, as the host's own are.
-
-    Args:
-        value: The value.
-
-    """
-    if isinstance(value, list | tuple | FrozenList | Set | Namespace):
-        return False
-    if isinstance(value, type | BaseException | ModuleType):
-        return False
-    return not callable(value)
-
-
-def attributes(value: Any) -> dict[str, Any] | None:
-    """Return the public attributes an object holds, by name.
-
-    They are read where the object keeps them, its slots and its
-    ``__dict__``, rather than looked up by name, so no property runs
-    and an ORM entity loads nothing: a relationship that is not loaded
-    is left out, and so is every column of an entity a commit expired.
-    A name that starts with an underscore is where an object keeps its
-    bookkeeping, such as SQLAlchemy's ``_sa_instance_state``.
-
-    Args:
-        value: The object.
-
-    Returns:
-        The attributes, or ``None`` for a value with nowhere to keep
-        a public one, such as ``bytes`` or a ``Fraction``.
-
-    """
-    found: dict[str, Any] = {}
-    kept = False
-    for kind in reversed(type(value).__mro__):
-        slots = vars(kind).get("__slots__") or ()
-        for name in (slots,) if isinstance(slots, str) else slots:
-            if name.startswith("_"):
-                continue
-            kept = True
-            try:
-                found[name] = object.__getattribute__(value, name)
-            except AttributeError:
-                continue  # A slot that holds nothing.
-    try:
-        held = object.__getattribute__(value, "__dict__")
-    except AttributeError:
-        return found if kept else None
-    found.update(
-        (name, item) for name, item in held.items() if not name.startswith("_")
-    )
-    return found
-
-
-def unread(value: Any) -> str:
-    """Return why a value has no fields, as a clause to end a refusal with.
-
-    The clause is empty where the type says enough.
-
-    Args:
-        value: The value.
-
-    """
-    if isinstance(value, tuple):
-        return ", whose fields have no names"
-    if readable(value) and attributes(value) == {}:
-        return ", which holds no public attributes"
-    return ""
-
-
-def host_value(value: Any, within: frozenset[int] = frozenset()) -> Any:
-    """Return a value a host program gave as this engine holds it.
-
-    JSON's scalars are this engine's already, and so are its decimal,
-    time, and duration.  Six of the host's own types become one of those:
-
-    * a ``decimal.Decimal``, an exact decimal, where it is finite;
-    * a ``datetime``, a time.  One with no zone is read in UTC, as text
-      with no offset is, so that the machine's zone decides nothing.
-      One whose instant in UTC is outside the years 1 to 9999 is refused,
-      as it is in JSON;
-    * a ``date``, the start of that day in UTC, which is the time
-      a `date` member reads ``"2005-05-24"`` as;
-    * a ``timedelta``, a duration;
-    * a ``UUID``, its text, which is its one spelling; and
-    * an ``Enum`` member, its value, converted in turn.
-
-    A subclass of ``str``, ``int``, or ``float`` becomes the type itself,
-    and so does an integer or a binary float of another type, such as
-    numpy's ``int64`` and ``float32``: ``type`` then names what a JSON
-    value of that kind would have been.  A ``Fraction`` is refused,
-    since no float holds one exactly.
-
-    A value with fields (:func:`fields_of`) becomes a record,
-    and a list or a tuple becomes a list, their contents converted
-    in turn: an object a row refers to is then a record, and a list
-    of them is what a subreport runs over.  They nest :data:`DEEPEST`
-    deep at most.  Anything else is refused rather than guessed at:
-    bytes, a time of day, a set.
-
-    Args:
-        value: What the host gave.
-        within: The containers the value sits in, by identity,
-            so that one that contains itself is refused
-            rather than followed for ever.
-
-    Raises:
-        BadValue: The value has no counterpart here, a name in it
-            is not a string, it contains itself or nests too deep,
-            or reading its fields raised.
-
-    """
-    if isinstance(value, Enum):
-        return host_value(value.value, within)
-    if value is None or type(value) in SCALARS:
-        return value
-    if isinstance(value, str):
-        return without_surrogates(str.__str__(value))
-    if isinstance(value, numbers.Integral):
-        return int(value)
-    # Every float is real and none rational; a `Fraction` is both.
-    real = isinstance(value, numbers.Real)
-    if real and not isinstance(value, numbers.Rational):
-        return float(value)
-    if isinstance(value, decimal.Decimal):
-        if not value.is_finite():
-            raise BadValue(f"not a finite decimal: {value}")
-        return Decimal(value)
-    if isinstance(value, datetime):
-        zoned = value if value.utcoffset() is not None else value.replace(tzinfo=UTC)
-        try:
-            return Time.from_datetime(zoned)
-        except OverflowError:
-            raise BadValue(
-                f"out of range: {value.isoformat()}"
-                " is outside the years 1 to 9999 in UTC"
-            ) from None
-    if isinstance(value, date):
-        midnight = datetime(value.year, value.month, value.day, tzinfo=UTC)
-        return Time.from_datetime(midnight)
-    if isinstance(value, timedelta):
-        return Duration(value // timedelta(microseconds=1) * 1000)
-    if isinstance(value, UUID):
-        return str(value)
-    if id(value) in within:
-        raise BadValue(f"{host_type(value)} contains itself")
-    if len(within) >= DEEPEST:
-        raise BadValue(f"nested more than {DEEPEST} deep")
-    inside = within | {id(value)}
-    fields = fields_of(value)
-    if fields is not None:
-        return Record(named(fields, inside))
-    if isinstance(value, list | tuple | FrozenList):
-        return FrozenList(host_value(item, inside) for item in value)
-    got = host_type(value) + unread(value)
-    raise BadValue(f"want a value a record can hold, got {got}")
-
-
-def named(fields: Mapping[Any, Any], within: frozenset[int]) -> dict[str, Any]:
-    """Return the fields of a value a row holds as a record's, converted.
-
-    A refusal names no field here: :func:`record_given` names the row's
-    member that holds the value, which is the name a diagnostic needs.
-
-    Args:
-        fields: The fields, by name.
-        within: The containers they sit in, by identity.
-
-    Raises:
-        BadValue: A name is not a string, or a value is refused,
-            as :func:`host_value` refuses it.
-
-    """
-    found: dict[str, Any] = {}
-    for key, value in fields.items():
-        found[name_of(key)] = host_value(value, within)
-    return found
-
-
-def name_of(key: Any) -> str:
-    """Return the name a host gave a field, as a record's name.
-
-    Args:
-        key: The name, as the host gave it.
-
-    Raises:
-        BadValue: The name is not a string.
-
-    """
-    if not isinstance(key, str):
-        kind = host_type(key)
-        raise BadValue(f"a name is {kind}, and a record's names are strings")
-    return without_surrogates(str.__str__(key))
-
-
-def host_type(value: Any) -> str:
-    """Return the name of a host value's type, as Python spells it.
-
-    A builtin type is named by itself and any other with its module,
-    since ``time`` alone could be either of two.
-
-    Args:
-        value: The value.
-
-    """
-    kind = type(value)
-    if kind.__module__ == "builtins":
-        return kind.__qualname__
-    return f"{kind.__module__}.{kind.__qualname__}"
 
 
 def coerce(value: Any, member: Member) -> Any:
