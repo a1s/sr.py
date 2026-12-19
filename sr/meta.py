@@ -19,7 +19,7 @@ NAME = "sr"
 
 # Kept in step with CHANGELOG.md.
 VERSION = "0.4.0"
-DATE = date(2026, 11, 29)
+DATE = date(2026, 12, 19)
 
 
 def engine() -> str:
