@@ -170,6 +170,23 @@ when it loaded: `sr.template.load` takes them as its own options,
 as `sr.template.read` returns it, is refused too, because it has lost the
 warnings its load raised, which a build carries into the printout header.
 
+The load can also take modules of the program's own functions and
+constants, which every expression of the template can then use,
+as it uses `math`:
+
+```python
+from sr.template import Options as LoadOptions
+
+modules = {"units": {"convert": convert, "KINDS": ("length", "mass")}}
+template = load(Path("shipment.kdl"), LoadOptions(modules=modules))
+```
+
+A field can then say `expr="units.convert(weight, 'lb')"`. A function
+gets only the arguments the expression passes, and must give the same
+answer for the same arguments for the length of a build.
+[doc/template.md](https://github.com/a1s/sr.py/blob/main/doc/template.md#modules-from-the-library)
+has the rules for names, arguments, and results.
+
 A template that names a `typeface` rather than a font file makes the first
 build enumerate the machine's fonts, which takes a few seconds. Later builds
 in the same process reuse that table while the font files are unchanged.

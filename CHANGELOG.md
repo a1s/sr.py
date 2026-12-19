@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-19
 
 - Allow to add Starlark extension modules while loading a template.
 - Add the `regex` module to the Starlark expressions.
